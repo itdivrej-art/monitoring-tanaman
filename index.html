@@ -1062,7 +1062,7 @@ body {
                 <span class="form-label" style="margin-bottom:0;">Koordinat Lokasi GPS</span>
                 <div id="gpsSourceText" class="helper-text">Mendeteksi lokasi GPS...</div>
               </div>
-              <button type="button" class="btn-outline-sm" onclick="ambilGpsPerangkat()">
+              <button type="button" class="btn-outline-sm" onclick="ambilGpsPerangkat(true)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
                 <span>Perbarui GPS</span>
               </button>
@@ -1907,13 +1907,17 @@ function onTanamanChange() {
   }
 }
 
-function ambilGpsPerangkat() {
+function ambilGpsPerangkat(isManual = false) {
   const srcTxt = document.getElementById('gpsSourceText');
   if (!navigator.geolocation) {
     srcTxt.textContent = 'Browser tidak mendukung GPS.';
+    if (isManual) showToast('Browser HP tidak mendukung fitur GPS.', 'error');
     return;
   }
+
   srcTxt.textContent = 'Mengambil titik koordinat satelit...';
+  srcTxt.style.color = '';
+
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const lat = pos.coords.latitude.toFixed(6);
@@ -1923,11 +1927,21 @@ function ambilGpsPerangkat() {
       srcTxt.textContent = `Sumber: GPS Perangkat (Akurasi ±${Math.round(pos.coords.accuracy)} m)`;
       srcTxt.dataset.source = 'GPS Perangkat';
       updateGmapsPreview(lat, lng);
+      if (isManual) showToast('Koordinat GPS berhasil diperbarui.', 'info');
     },
-    () => {
-      srcTxt.textContent = 'GPS perangkat tidak terjangkau. Akan memakai EXIF foto jika ada.';
+    (err) => {
+      let pesanPeringatan = 'GPS HP tidak aktif. Aktifkan Lokasi (GPS) di pengaturan HP lalu coba lagi.';
+      if (err && err.code === 1) {
+        pesanPeringatan = 'Izin lokasi ditolak. Aktifkan Lokasi di HP dan izinkan akses lokasi pada browser.';
+      } else if (err && err.code === 3) {
+        pesanPeringatan = 'Sinyal GPS timeout. Pastikan Lokasi di HP aktif dan coba di area terbuka.';
+      }
+
+      srcTxt.textContent = pesanPeringatan;
+      srcTxt.style.color = '#B91C1C';
+      showToast(pesanPeringatan, 'warn');
     },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
   );
 }
 
