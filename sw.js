@@ -1,4 +1,4 @@
-const CACHE_NAME = 'monitoring-tanaman-offline-v1';
+const CACHE_NAME = 'monitoring-tanaman-offline-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
