@@ -254,6 +254,7 @@ body {
   gap: 6px;
   cursor: pointer;
 }
+.btn-outline-sm:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-danger {
   min-height: 48px;
   padding: 10px 16px;
@@ -1062,7 +1063,7 @@ body {
                 <span class="form-label" style="margin-bottom:0;">Koordinat Lokasi GPS</span>
                 <div id="gpsSourceText" class="helper-text">Mendeteksi lokasi GPS...</div>
               </div>
-              <button type="button" class="btn-outline-sm" onclick="ambilGpsPerangkat(true)">
+              <button type="button" id="btnPerbaruiGps" class="btn-outline-sm" onclick="ambilGpsPerangkat(true)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
                 <span>Perbarui GPS</span>
               </button>
@@ -1737,8 +1738,10 @@ function handleLogout() {
 }
 
 // ============================================================================
-// 5. FORM INPUT LAPANGAN, GPS, EXIF & WATERMARK CANVAS (TERPISAH PER TAHAP)
+// 5. FORM INPUT LAPANGAN, GPS SATELIT OFFLINE, EXIF & WATERMARK CANVAS
 // ============================================================================
+let activeGpsWatchId = null;
+
 function setWaktuSekarangOtomatis() {
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -1760,7 +1763,7 @@ function initFormDefaults() {
   document.getElementById('inpBkph').value = p.bkph !== 'ALL' ? p.bkph : '';
   document.getElementById('inpRph').value = p.rph !== 'ALL' ? p.rph : '';
 
-  ambilGpsPerangkat();
+  ambilGpsPerangkat(false);
 }
 
 function updateStageCardBadges() {
@@ -1801,7 +1804,6 @@ function selectStage(stageName) {
   setWaktuSekarangOtomatis();
   document.getElementById('errFoto').textContent = '';
 
-  // Tampilkan hanya foto milik tahap yang sedang dipilih
   renderDraftFotoGrid();
 
   if (!isTahap1) {
@@ -1816,7 +1818,6 @@ function selectStage(stageName) {
   }
 }
 
-// Ambil otomatis Nama Tanaman, Jenis Tanaman & Jarak Tanam dari data Tahap 1 pada Petak terpilih
 function sinkronkanDataDariTahap1() {
   const petak = document.getElementById('inpPetak').value;
   const kph = document.getElementById('inpKph').value;
@@ -1909,39 +1910,99 @@ function onTanamanChange() {
 
 function ambilGpsPerangkat(isManual = false) {
   const srcTxt = document.getElementById('gpsSourceText');
+  const btnGps = document.getElementById('btnPerbaruiGps');
+
+  if (!window.isSecureContext && location.hostname !== 'localhost') {
+    const msgHttps = 'GPS diblokir karena belum HTTPS. Buka aplikasi lewat tautan https:// GitHub Pages.';
+    srcTxt.textContent = msgHttps;
+    srcTxt.style.color = '#B91C1C';
+    if (isManual) showToast(msgHttps, 'error');
+    return;
+  }
+
   if (!navigator.geolocation) {
-    srcTxt.textContent = 'Browser tidak mendukung GPS.';
+    srcTxt.textContent = 'Browser HP tidak mendukung fitur GPS.';
+    srcTxt.style.color = '#B91C1C';
     if (isManual) showToast('Browser HP tidak mendukung fitur GPS.', 'error');
     return;
   }
 
-  srcTxt.textContent = 'Mengambil titik koordinat satelit...';
-  srcTxt.style.color = '';
+  if (activeGpsWatchId !== null) {
+    navigator.geolocation.clearWatch(activeGpsWatchId);
+    activeGpsWatchId = null;
+  }
 
-  navigator.geolocation.getCurrentPosition(
+  if (btnGps) btnGps.disabled = true;
+  srcTxt.style.color = '#1B4332';
+  srcTxt.textContent = navigator.onLine
+    ? 'Mengunci titik koordinat satelit...'
+    : 'Mode Offline: Mencari sinyal satelit GPS langsung (tunggu 15–30 detik di area terbuka)...';
+
+  let sudahDapatTitik = false;
+
+  const batasWaktu = setTimeout(() => {
+    if (activeGpsWatchId !== null) {
+      navigator.geolocation.clearWatch(activeGpsWatchId);
+      activeGpsWatchId = null;
+    }
+    if (btnGps) btnGps.disabled = false;
+
+    if (!sudahDapatTitik) {
+      const msg = 'Lokasi (GPS) di HP mati atau sinyal satelit terhalang. Aktifkan Lokasi di panel cepat HP lalu ketuk Perbarui GPS.';
+      srcTxt.textContent = msg;
+      srcTxt.style.color = '#B91C1C';
+      if (isManual) showToast(msg, 'warn');
+    }
+  }, 30000);
+
+  activeGpsWatchId = navigator.geolocation.watchPosition(
     (pos) => {
+      sudahDapatTitik = true;
       const lat = pos.coords.latitude.toFixed(6);
       const lng = pos.coords.longitude.toFixed(6);
+      const akurasi = Math.round(pos.coords.accuracy);
+
       document.getElementById('inpLat').value = lat;
       document.getElementById('inpLng').value = lng;
-      srcTxt.textContent = `Sumber: GPS Perangkat (Akurasi ±${Math.round(pos.coords.accuracy)} m)`;
-      srcTxt.dataset.source = 'GPS Perangkat';
+      srcTxt.style.color = '';
+      srcTxt.textContent = `Sumber: GPS Satelit${navigator.onLine ? '' : ' (Offline)'} • Akurasi ±${akurasi} m`;
+      srcTxt.dataset.source = 'GPS Satelit';
       updateGmapsPreview(lat, lng);
-      if (isManual) showToast('Koordinat GPS berhasil diperbarui.', 'info');
+
+      if (akurasi <= 25) {
+        clearTimeout(batasWaktu);
+        navigator.geolocation.clearWatch(activeGpsWatchId);
+        activeGpsWatchId = null;
+        if (btnGps) btnGps.disabled = false;
+        if (isManual) showToast(`Koordinat terkunci (akurasi ±${akurasi} m).`, 'info');
+      } else if (btnGps) {
+        btnGps.disabled = false;
+      }
     },
     (err) => {
-      let pesanPeringatan = 'GPS HP tidak aktif. Aktifkan Lokasi (GPS) di pengaturan HP lalu coba lagi.';
+      clearTimeout(batasWaktu);
+      if (activeGpsWatchId !== null) {
+        navigator.geolocation.clearWatch(activeGpsWatchId);
+        activeGpsWatchId = null;
+      }
+      if (btnGps) btnGps.disabled = false;
+
+      let pesan = 'Lokasi (GPS) di HP mati. Aktifkan Lokasi di pengaturan cepat HP lalu ketuk Perbarui GPS.';
       if (err && err.code === 1) {
-        pesanPeringatan = 'Izin lokasi ditolak. Aktifkan Lokasi di HP dan izinkan akses lokasi pada browser.';
+        pesan = 'Izin lokasi ditolak. Aktifkan Lokasi di HP dan izinkan akses lokasi pada browser Chrome.';
       } else if (err && err.code === 3) {
-        pesanPeringatan = 'Sinyal GPS timeout. Pastikan Lokasi di HP aktif dan coba di area terbuka.';
+        pesan = 'Sinyal satelit GPS terhalang kanopi/gedung. Geser ke area lebih terbuka lalu ketuk Perbarui GPS.';
       }
 
-      srcTxt.textContent = pesanPeringatan;
+      srcTxt.textContent = pesan;
       srcTxt.style.color = '#B91C1C';
-      showToast(pesanPeringatan, 'warn');
+      if (isManual) showToast(pesan, 'warn');
     },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    {
+      enableHighAccuracy: true,
+      timeout: 30000,
+      maximumAge: 10000
+    }
   );
 }
 
@@ -1956,7 +2017,6 @@ function updateGmapsPreview(lat, lng) {
   }
 }
 
-// Ekstraktor EXIF GPS ringan tanpa pustaka eksternal (untuk file JPEG)
 function extractExifGps(arrayBuffer) {
   try {
     const view = new DataView(arrayBuffer);
@@ -2025,7 +2085,6 @@ async function handlePilihFoto(event) {
     return;
   }
 
-  // Rekam tanggal & jam aktual pengambilan foto untuk tahap ini
   State.waktuByStage[currentStage] = {
     tanggal: document.getElementById('inpTanggal').value,
     jam: document.getElementById('inpJam').value
@@ -2039,6 +2098,7 @@ async function handlePilihFoto(event) {
       document.getElementById('inpLat').value = exif.lat;
       document.getElementById('inpLng').value = exif.lng;
       const srcTxt = document.getElementById('gpsSourceText');
+      srcTxt.style.color = '';
       srcTxt.textContent = 'Sumber: Metadata EXIF Foto';
       srcTxt.dataset.source = 'EXIF Foto';
       updateGmapsPreview(exif.lat, exif.lng);
@@ -2075,7 +2135,6 @@ function prosesKompresDanWatermark(file) {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, w, h);
 
-      // Siapkan teks watermark
       const tglRaw = document.getElementById('inpTanggal').value || '';
       const tglParts = tglRaw.split('-');
       const tglIndo = tglParts.length === 3 ? `${tglParts[2]}/${tglParts[1]}/${tglParts[0]}` : tglRaw;
@@ -2179,7 +2238,6 @@ async function handleSimpanLaporan(e) {
   const lat = document.getElementById('inpLat').value;
   const lng = document.getElementById('inpLng').value;
 
-  // Simpan setiap tahap yang memiliki foto sebagai laporan terpisah sesuai tahapannya
   for (const st of tahapTerisi) {
     const fotosTahap = State.draftFotosByStage[st];
     const idLaporan = crypto.randomUUID ? crypto.randomUUID() : ('LAP-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5));
@@ -2216,7 +2274,7 @@ async function handleSimpanLaporan(e) {
       tahapan: st,
       latitude: lat,
       longitude: lng,
-      sumber_koordinat: srcTxt.dataset.source || 'GPS Perangkat',
+      sumber_koordinat: srcTxt.dataset.source || 'GPS Satelit',
       foto_keys: fotoKeys,
       daftar_url_foto: [],
       status_verifikasi: 'Menunggu Verifikasi BKPH',
@@ -3171,7 +3229,7 @@ function showToast(msg, type = 'info') {
   el.className = `toast-item ${type}`;
   el.textContent = msg;
   box.appendChild(el);
-  setTimeout(() => el.remove(), 3800);
+  setTimeout(() => el.remove(), 4200);
 }
 
 // ── PENDAFTARAN SERVICE WORKER OFFLINE (GITHUB PAGES / PWA) ─────────────────
