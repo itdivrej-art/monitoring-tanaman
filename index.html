@@ -634,7 +634,7 @@ body {
 .badge-rev { background: #FEE2E2; color: #991B1B; }
 .badge-local { background: #E0F2FE; color: #075985; }
 
-/* ── ADMIN DATA MASTER (TABS & TABEL) ────────────────────────────────────── */
+/* ── TABEL DATA MASTER & PEMANTAUAN PEKERJAAN RPH ────────────────────────── */
 .tab-bar { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; }
 .tab-btn {
   min-height: 44px;
@@ -664,7 +664,7 @@ body {
   border-collapse: collapse;
   font-size: 14px;
   text-align: left;
-  min-width: 620px;
+  min-width: 680px;
 }
 .master-table thead {
   background-color: var(--primary);
@@ -1175,7 +1175,7 @@ body {
       </section>
 
       <!-- ─────────────────────────────────────────────────────────────────── -->
-      <!-- SPA SECTION C: DASHBOARD GRAFIK, PROGRES & PETA LOKASI TANAMAN      -->
+      <!-- SPA SECTION C: DASHBOARD GRAFIK, PROGRES, PETA & TABEL RPH          -->
       <!-- ─────────────────────────────────────────────────────────────────── -->
       <section id="sec-dashboard" class="spa-view">
         <div class="section-header-row">
@@ -1224,12 +1224,12 @@ body {
           </div>
         </div>
 
-        <!-- PETA INTERAKTIF TITIK LOKASI TANAMAN -->
+        <!-- PETA INTERAKTIF TITIK LOKASI TANAMAN (TERLINGKUP PER SATKER) -->
         <div class="card-box">
           <div class="map-header-row">
             <div>
               <h3 class="chart-title" style="margin-bottom:2px;">Peta Titik Lokasi Tanaman</h3>
-              <div id="mapPointSummary" class="helper-text">Menampilkan lokasi petak yang sudah ditandai GPS</div>
+              <div id="mapPointSummary" class="helper-text">Menampilkan lokasi petak sesuai lingkup Satker</div>
             </div>
             <div class="map-legend-row">
               <span class="legend-item"><span class="legend-dot" style="background:#D97706;"></span>Pasang Acir</span>
@@ -1238,6 +1238,17 @@ body {
             </div>
           </div>
           <div id="dashboardMapContainer" class="dashboard-map-box"></div>
+        </div>
+
+        <!-- TABEL PEMANTAUAN PEKERJAAN RPH (UNTUK BKPH, KPH, DIVRE, ADMIN) -->
+        <div id="rphProgressCard" class="card-box hidden">
+          <div class="section-header-row" style="margin-bottom:10px;">
+            <div>
+              <h3 class="chart-title" style="margin-bottom:2px;">Pemantauan Pekerjaan RPH (Urut Wilayah &amp; Petak)</h3>
+              <p class="helper-text">Data langsung tampil begitu diinput RPH dan tetap dapat divalidasi kebenarannya.</p>
+            </div>
+          </div>
+          <div id="rphProgressTableContainer"></div>
         </div>
       </section>
 
@@ -1414,7 +1425,6 @@ body {
  */
 
 // ── KONFIGURASI HYBRID API (GAS WEBAPP / GITHUB PAGES) ──────────────────────
-// Isi dengan URL Web App Google Apps Script (/exec) Anda sebelum upload ke GitHub Pages.
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwEYl1345VJMTt5L33syEerTRtjFWg4UvUjFTCrT7M0tSpKslDhUekRI63FFwJsvr0fdw/exec';
 
 // ── STATE GLOBAL APLIKASI ───────────────────────────────────────────────────
@@ -1446,7 +1456,7 @@ const State = {
   searchQuery: ''
 };
 
-// ── IKON SVG INLINE (TANPA EMOJI, BEBAS KETERGANTUNGAN INTERNET) ─────────────
+// ── IKON SVG INLINE ─────────────────────────────────────────────────────────
 const ICONS = {
   plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
   queue: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -1725,7 +1735,6 @@ function renderRoleNavigation(role) {
     ],
     DIVRE: [
       { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
-      { id: 'riwayat', label: 'Rekap Lintas KPH', icon: ICONS.list },
       { id: 'profil', label: 'Profil', icon: ICONS.user }
     ],
     ADMIN: [
@@ -1760,6 +1769,9 @@ function renderRoleNavigation(role) {
 }
 
 function navigateSpa(viewId) {
+  if (State.profil && State.profil.role === 'DIVRE' && viewId !== 'dashboard' && viewId !== 'profil') {
+    viewId = 'dashboard';
+  }
   State.activeView = viewId;
   document.querySelectorAll('.spa-view').forEach(sec => sec.classList.remove('active'));
   const target = document.getElementById('sec-' + viewId);
@@ -2530,8 +2542,52 @@ function renderAntreanList() {
 }
 
 // ============================================================================
-// 7. SINKRONISASI DATA SERVER, FILTER LOKAL, GRAFIK & PETA INTERAKTIF
+// 7. SINKRONISASI DATA SERVER, HAK AKSES LINGKUP SATKER, GRAFIK, PETA & TABEL
 // ============================================================================
+function normalizeUnitName(val) {
+  return String(val || '').trim().toUpperCase();
+}
+
+function isLaporanDalamLingkupSatker(r) {
+  const p = State.profil;
+  if (!p) return false;
+  const role = normalizeUnitName(p.role);
+  if (role === 'DIVRE' || role === 'ADMIN') return true;
+
+  const userKph = normalizeUnitName(p.kph);
+  const userBkph = normalizeUnitName(p.bkph);
+  const userRph = normalizeUnitName(p.rph);
+
+  if (role === 'KPH') {
+    return userKph === 'ALL' || normalizeUnitName(r.kph) === userKph;
+  }
+  if (role === 'BKPH') {
+    return (userKph === 'ALL' || normalizeUnitName(r.kph) === userKph) &&
+           (userBkph === 'ALL' || normalizeUnitName(r.bkph) === userBkph);
+  }
+  if (role === 'RPH') {
+    return (userKph === 'ALL' || normalizeUnitName(r.kph) === userKph) &&
+           (userBkph === 'ALL' || normalizeUnitName(r.bkph) === userBkph) &&
+           (userRph === 'ALL' || normalizeUnitName(r.rph) === userRph);
+  }
+  return false;
+}
+
+function getScopedLaporan() {
+  // Seluruh data yang sudah diinput RPH langsung dapat dipantau (tanpa menunggu approved BKPH)
+  // tetap dibatasi sesuai hierarki RPH -> BKPH -> KPH, serta full untuk DIVRE & ADMIN.
+  const gabungan = [...State.laporanServer];
+  const idsServer = new Set(gabungan.map(item => item.id_laporan));
+
+  State.antreanLokal.forEach(lokal => {
+    if (!idsServer.has(lokal.id_laporan)) {
+      gabungan.push(lokal);
+    }
+  });
+
+  return gabungan.filter(isLaporanDalamLingkupSatker);
+}
+
 async function refreshAllData(showNotif) {
   if (!navigator.onLine || !State.token) {
     if (showNotif) showToast('Perangkat offline. Menampilkan data tersimpan di HP.', 'warn');
@@ -2540,7 +2596,7 @@ async function refreshAllData(showNotif) {
   try {
     const [resMaster, resLap, resRekap] = await Promise.all([
       callBackend('getMaster', {}),
-      callBackend('getLaporan', { page: 1, limit: 150 }),
+      callBackend('getLaporan', { page: 1, limit: 500 }),
       callBackend('getRekap', { force: showNotif })
     ]);
 
@@ -2588,7 +2644,7 @@ function getFilteredLaporan() {
   const tgl = document.getElementById('fltTanggal').value;
   const q = State.searchQuery.toLowerCase();
 
-  return State.laporanServer.filter(r => {
+  return getScopedLaporan().filter(r => {
     if (kph && r.kph !== kph) return false;
     if (bkph && r.bkph !== bkph) return false;
     if (rph && r.rph !== rph) return false;
@@ -2609,20 +2665,16 @@ function renderDashboardView() {
                     document.getElementById('fltRph').value || document.getElementById('fltTahap').value ||
                     document.getElementById('fltStatus').value || document.getElementById('fltTanggal').value;
 
-  let total = list.length;
-  let acir = list.filter(r => r.tahapan === 'Pasang Acir').length;
-  let lubang = list.filter(r => r.tahapan === 'Pembuatan Lubang').length;
-  let tanam = list.filter(r => r.tahapan === 'Penanaman').length;
+  const total = list.length;
+  const acir = list.filter(r => r.tahapan === 'Pasang Acir').length;
+  const lubang = list.filter(r => r.tahapan === 'Pembuatan Lubang').length;
+  const tanam = list.filter(r => r.tahapan === 'Penanaman').length;
 
   if (!hasFilter && State.rekapServer) {
-    total = State.rekapServer.total;
-    acir = State.rekapServer.tahap['Pasang Acir'] || 0;
-    lubang = State.rekapServer.tahap['Pembuatan Lubang'] || 0;
-    tanam = State.rekapServer.tahap['Penanaman'] || 0;
     document.getElementById('dashLastUpdated').textContent =
       `Pembaruan terakhir: ${new Date(State.rekapServer.generatedAt).toLocaleString('id-ID')}`;
   } else {
-    document.getElementById('dashLastUpdated').textContent = `Menampilkan ${total} laporan terfilter`;
+    document.getElementById('dashLastUpdated').textContent = `Menampilkan ${total} laporan sesuai lingkup wilayah`;
   }
 
   document.getElementById('kpiTotal').textContent = total;
@@ -2630,24 +2682,24 @@ function renderDashboardView() {
   document.getElementById('kpiLubang').textContent = lubang;
   document.getElementById('kpiTanam').textContent = tanam;
 
-  renderDashboardCharts(list, !hasFilter ? State.rekapServer : null);
+  renderDashboardCharts(list);
   renderDashboardMap(list);
+  renderRphProgressTable(list);
 }
 
-function renderDashboardCharts(list, rekapServer) {
+function renderDashboardCharts(list) {
   if (typeof Chart === 'undefined') return;
 
-  const wilMap = rekapServer ? rekapServer.perWilayah : {};
-  if (!rekapServer) {
-    list.forEach(r => {
-      const key = (State.profil.role === 'DIVRE' || State.profil.role === 'ADMIN') ? r.kph :
-                  (State.profil.role === 'KPH') ? r.bkph : r.rph;
-      if (!wilMap[key]) wilMap[key] = { 'Pasang Acir': 0, 'Pembuatan Lubang': 0, 'Penanaman': 0 };
-      if (wilMap[key][r.tahapan] !== undefined) wilMap[key][r.tahapan]++;
-    });
-  }
+  const wilMap = {};
+  list.forEach(r => {
+    const key = (State.profil.role === 'DIVRE' || State.profil.role === 'ADMIN') ? r.kph :
+                (State.profil.role === 'KPH') ? r.bkph : r.rph;
+    if (!key) return;
+    if (!wilMap[key]) wilMap[key] = { 'Pasang Acir': 0, 'Pembuatan Lubang': 0, 'Penanaman': 0 };
+    if (wilMap[key][r.tahapan] !== undefined) wilMap[key][r.tahapan]++;
+  });
 
-  const labelsWil = Object.keys(wilMap);
+  const labelsWil = Object.keys(wilMap).sort((a, b) => a.localeCompare(b));
   const ctxBar = document.getElementById('chartWilayah');
   if (State.charts.wilayah) State.charts.wilayah.destroy();
   State.charts.wilayah = new Chart(ctxBar, {
@@ -2667,7 +2719,7 @@ function renderDashboardCharts(list, rekapServer) {
     }
   });
 
-  const statusCounts = rekapServer ? rekapServer.status : {
+  const statusCounts = {
     'Menunggu Verifikasi BKPH': list.filter(r => r.status_verifikasi === 'Menunggu Verifikasi BKPH').length,
     'Terverifikasi BKPH': list.filter(r => r.status_verifikasi === 'Terverifikasi BKPH').length,
     'Terverifikasi KPH (Final)': list.filter(r => r.status_verifikasi === 'Terverifikasi KPH (Final)').length,
@@ -2745,14 +2797,14 @@ function renderDashboardMap(list) {
     });
 
     const popupHtml = `
-      <div style="min-width:205px;font-size:13px;line-height:1.45;">
+      <div style="min-width:210px;font-size:13px;line-height:1.45;">
         <div style="font-weight:800;color:#1B4332;margin-bottom:2px;">${r.tahapan} — Petak ${r.petak}</div>
         <div style="color:#475569;margin-bottom:6px;">${r.kph} • ${r.bkph} • ${r.rph}</div>
         <div><strong>Tanaman:</strong> ${r.nama_tanaman} (${r.jarak_tanam})</div>
         <div><strong>Tanggal:</strong> ${String(r.tanggal).slice(0, 10)} ${r.jam || ''}</div>
-        <div><strong>Status:</strong> ${r.status_verifikasi}</div>
+        <div><strong>Validasi:</strong> ${r.status_verifikasi}</div>
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
-          <button type="button" onclick="openDetailLaporan('${r.id_laporan}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">Lihat Detail</button>
+          <button type="button" onclick="openDetailLaporan('${r.id_laporan}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">Detail &amp; Validasi</button>
           <a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" rel="noopener" style="color:#1B4332;font-weight:700;font-size:12px;">Google Maps</a>
         </div>
       </div>
@@ -2763,10 +2815,15 @@ function renderDashboardMap(list) {
       .addTo(State.mapMarkerLayer);
   });
 
+  const p = State.profil;
+  const labelWilayah = (p.role === 'DIVRE' || p.role === 'ADMIN')
+    ? 'seluruh KPH (Divre Jatim)'
+    : `wilayah ${p.satker}`;
+
   if (summaryEl) {
     summaryEl.textContent = titikValid.length > 0
-      ? `Menampilkan ${titikValid.length} titik lokasi tanaman berkoordinat GPS`
-      : 'Belum ada laporan dengan koordinat GPS pada filter saat ini';
+      ? `Menampilkan ${titikValid.length} titik lokasi tanaman pada ${labelWilayah}`
+      : `Belum ada laporan dengan koordinat GPS pada ${labelWilayah}`;
   }
 
   setTimeout(() => {
@@ -2779,14 +2836,122 @@ function renderDashboardMap(list) {
   }, 80);
 }
 
+// ── TABEL PEMANTAUAN PEKERJAAN RPH (URUT KPH -> BKPH -> RPH -> PETAK) ───────
+function renderRphProgressTable(list) {
+  const card = document.getElementById('rphProgressCard');
+  const container = document.getElementById('rphProgressTableContainer');
+  if (!card || !container || !State.profil) return;
+
+  const role = normalizeUnitName(State.profil.role);
+  if (!['BKPH', 'KPH', 'DIVRE', 'ADMIN'].includes(role)) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+
+  if (list.length === 0) {
+    container.innerHTML = '<div class="helper-text">Belum ada data pekerjaan RPH pada lingkup wilayah ini.</div>';
+    return;
+  }
+
+  // Kelompokkan per KPH -> BKPH -> RPH -> Petak agar progres ketiga tahapan terpantau jelas
+  const groupMap = {};
+  list.forEach(r => {
+    const key = `${r.kph}||${r.bkph}||${r.rph}||${r.petak}`;
+    if (!groupMap[key]) {
+      groupMap[key] = {
+        kph: r.kph || '-',
+        bkph: r.bkph || '-',
+        rph: r.rph || '-',
+        petak: r.petak || '-',
+        kode_petak: r.kode_petak || '-',
+        nama_tanaman: r.nama_tanaman || '-',
+        jarak_tanam: r.jarak_tanam || '-',
+        tahap1: null,
+        tahap2: null,
+        tahap3: null,
+        latestLaporan: r
+      };
+    }
+
+    const grp = groupMap[key];
+    if (r.nama_tanaman && r.nama_tanaman !== '-') grp.nama_tanaman = r.nama_tanaman;
+    if (r.jarak_tanam && r.jarak_tanam !== '-') grp.jarak_tanam = r.jarak_tanam;
+
+    if (r.tahapan === 'Pasang Acir') grp.tahap1 = r;
+    else if (r.tahapan === 'Pembuatan Lubang') grp.tahap2 = r;
+    else if (r.tahapan === 'Penanaman') grp.tahap3 = r;
+
+    grp.latestLaporan = r;
+  });
+
+  // Urutkan hierarkis: KPH -> BKPH -> RPH -> Nomor Petak
+  const rows = Object.values(groupMap).sort((a, b) =>
+    a.kph.localeCompare(b.kph) ||
+    a.bkph.localeCompare(b.bkph) ||
+    a.rph.localeCompare(b.rph) ||
+    String(a.petak).localeCompare(String(b.petak), undefined, { numeric: true })
+  );
+
+  const renderCellTahap = (lapObj) => {
+    if (!lapObj) {
+      return '<span class="helper-text">Belum Input</span>';
+    }
+    const tgl = String(lapObj.tanggal || '').slice(0, 10);
+    return `
+      <div>${getStatusBadgeHtml(lapObj.status_verifikasi)}</div>
+      <div class="helper-text" style="margin-top:3px;">${tgl}</div>
+      <button type="button" class="btn-outline-sm" style="min-height:34px;padding:4px 10px;font-size:12px;margin-top:4px;" onclick="openDetailLaporan('${lapObj.id_laporan}')">
+        Detail &amp; Validasi
+      </button>
+    `;
+  };
+
+  container.innerHTML = `
+    <div class="master-table-wrap">
+      <table class="master-table">
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>KPH</th>
+            <th>BKPH</th>
+            <th>RPH</th>
+            <th>Petak</th>
+            <th>Tanaman &amp; Jarak</th>
+            <th>Tahap 1: Pasang Acir</th>
+            <th>Tahap 2: Pembuatan Lubang</th>
+            <th>Tahap 3: Penanaman</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((row, idx) => `
+            <tr>
+              <td>${idx + 1}</td>
+              <td>${row.kph}</td>
+              <td>${row.bkph}</td>
+              <td><strong>${row.rph}</strong></td>
+              <td><strong>${row.petak}</strong><br><span class="helper-text">${row.kode_petak}</span></td>
+              <td><strong>${row.nama_tanaman}</strong><br><span class="helper-text">${row.jarak_tanam}</span></td>
+              <td>${renderCellTahap(row.tahap1)}</td>
+              <td>${renderCellTahap(row.tahap2)}</td>
+              <td>${renderCellTahap(row.tahap3)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
 // ============================================================================
 // 8. FILTER BOTTOM SHEET, DEBOUNCE SEARCH, DETAIL, VERIFIKASI & PDF
 // ============================================================================
 function populateFilterDropdowns() {
   const uniq = (arr) => [...new Set(arr.filter(Boolean))];
-  const kphs = uniq(State.masterWilayah.map(w => w.kph));
-  const bkphs = uniq(State.masterWilayah.map(w => w.bkph));
-  const rphs = uniq(State.masterWilayah.map(w => w.rph));
+  const wilayahScoped = State.masterWilayah.filter(isLaporanDalamLingkupSatker);
+  const kphs = uniq(wilayahScoped.map(w => w.kph));
+  const bkphs = uniq(wilayahScoped.map(w => w.bkph));
+  const rphs = uniq(wilayahScoped.map(w => w.rph));
 
   document.getElementById('fltKph').innerHTML = '<option value="">Semua KPH</option>' + kphs.map(v => `<option value="${v}">${v}</option>`).join('');
   document.getElementById('fltBkph').innerHTML = '<option value="">Semua BKPH</option>' + bkphs.map(v => `<option value="${v}">${v}</option>`).join('');
@@ -2831,7 +2996,7 @@ function getStatusBadgeHtml(status) {
   if (status === 'Perlu Revisi') {
     return `<span class="status-badge badge-rev">${ICONS.alert} Perlu Revisi</span>`;
   }
-  return `<span class="status-badge badge-wait">${ICONS.clock} Menunggu BKPH</span>`;
+  return `<span class="status-badge badge-wait">${ICONS.clock} Menunggu Validasi</span>`;
 }
 
 function renderLaporanList() {
@@ -2864,7 +3029,7 @@ function renderLaporanList() {
 }
 
 function openDetailLaporan(idLaporan) {
-  const r = State.laporanServer.find(item => item.id_laporan === idLaporan);
+  const r = getScopedLaporan().find(item => item.id_laporan === idLaporan);
   if (!r) return;
 
   const role = State.profil.role;
@@ -2876,20 +3041,20 @@ function openDetailLaporan(idLaporan) {
         <a href="${u}" target="_blank" rel="noopener" class="foto-thumb-card">
           <img src="${u}" alt="Foto ${i + 1}" loading="lazy">
         </a>`).join('')}</div>`
-    : `<p class="helper-text">Tidak ada lampiran foto.</p>`;
+    : `<p class="helper-text">Tidak ada lampiran foto (atau sedang menunggu unggah dari perangkat RPH).</p>`;
 
   let verifBoxHtml = '';
   if (['BKPH', 'KPH', 'DIVRE', 'ADMIN'].includes(role)) {
     verifBoxHtml = `
       <div class="card-box" style="margin-top:14px;background:#F8FAFC;">
-        <label for="verifCatatan" class="form-label">Catatan Verifikator (${State.profil.satker})</label>
-        <input type="text" id="verifCatatan" class="form-input" placeholder="Opsional jika disetujui, wajib jika perlu revisi">
+        <label for="verifCatatan" class="form-label">Catatan Validasi Data (${State.profil.satker})</label>
+        <input type="text" id="verifCatatan" class="form-input" placeholder="Opsional jika valid, wajib jika perlu revisi">
         <div class="data-card-actions" style="margin-top:10px;">
           ${(role === 'BKPH' || role === 'ADMIN') ? `
-            <button type="button" class="btn-primary" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Terverifikasi BKPH')">Setujui (Tahap 1 BKPH)</button>
+            <button type="button" class="btn-primary" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Terverifikasi BKPH')">Validasi BKPH</button>
           ` : ''}
           ${(role === 'KPH' || role === 'DIVRE' || role === 'ADMIN') ? `
-            <button type="button" class="btn-primary" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Terverifikasi KPH (Final)')">Setujui Final (KPH)</button>
+            <button type="button" class="btn-primary" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Terverifikasi KPH (Final)')">Validasi KPH / Divre (Final)</button>
           ` : ''}
           <button type="button" class="btn-danger" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Perlu Revisi')">Minta Revisi</button>
         </div>
@@ -2899,7 +3064,7 @@ function openDetailLaporan(idLaporan) {
 
   document.getElementById('detailModalBody').innerHTML = `
     <div class="detail-row"><span>Tahapan</span><strong>${r.tahapan}</strong></div>
-    <div class="detail-row"><span>Status</span>${getStatusBadgeHtml(r.status_verifikasi)}</div>
+    <div class="detail-row"><span>Status Validasi</span>${getStatusBadgeHtml(r.status_verifikasi)}</div>
     <div class="detail-row"><span>Wilayah</span><strong>${r.kph} / ${r.bkph} / ${r.rph}</strong></div>
     <div class="detail-row"><span>Petak</span><strong>${r.petak} (${r.kode_petak})</strong></div>
     <div class="detail-row"><span>Tanaman</span><strong>${r.nama_tanaman} (${r.jenis_tanaman})</strong></div>
@@ -2934,7 +3099,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
     return;
   }
   if (!navigator.onLine) {
-    showToast('Verifikasi memerlukan koneksi internet.', 'error');
+    showToast('Validasi data memerlukan koneksi internet.', 'error');
     return;
   }
 
@@ -2949,7 +3114,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
   closeDetailModal();
   if (State.activeView === 'dashboard') renderDashboardView();
   if (State.activeView === 'riwayat') renderLaporanList();
-  showToast(`Status diubah menjadi ${statusBaru}`, 'info');
+  showToast(`Status validasi diubah menjadi ${statusBaru}`, 'info');
 
   try {
     const res = await callBackend('updateVerifikasiBatch', {
@@ -2965,7 +3130,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
       State.laporanServer[idx] = snapshot;
       if (State.activeView === 'dashboard') renderDashboardView();
       if (State.activeView === 'riwayat') renderLaporanList();
-      showToast((res && res.pesan) || 'Verifikasi dibatalkan.', 'error');
+      showToast((res && res.pesan) || 'Validasi dibatalkan.', 'error');
       await refreshAllData(false);
     } else {
       State.laporanServer[idx].updated_at = res.data.updatedAt;
@@ -2975,7 +3140,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
     State.laporanServer[idx] = snapshot;
     if (State.activeView === 'dashboard') renderDashboardView();
     if (State.activeView === 'riwayat') renderLaporanList();
-    showToast('Gagal menyimpan verifikasi: ' + err.message, 'error');
+    showToast('Gagal menyimpan validasi: ' + err.message, 'error');
   }
 }
 
