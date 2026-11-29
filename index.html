@@ -1,48 +1,3386 @@
-const CACHE_NAME = 'monitoring-tanaman-offline-v3';
-const ASSETS_TO_CACHE = [
-  './',
-  './index.html',
-  './manifest.json',
-  'https://cdn.jsdelivr.net/npm/chart.js',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-];
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1B4332">
+  <title>Monitoring Tanaman — Perum Perhutani</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+/* ── VARIABEL WARNA & RESET ──────────────────────────────────────────────── */
+:root {
+  --primary: #1B4332;
+  --primary-soft: #2D6A4F;
+  --primary-tint: #ECFDF5;
+  --accent: #74C69D;
+  --bg: #F4F7F5;
+  --card: #FFFFFF;
+  --text-main: #0F172A;
+  --text-muted: #475569;
+  --border: #CBD5E1;
+  --danger: #B91C1C;
+  --warn: #D97706;
+  --ok: #15803D;
+}
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return Promise.allSettled(
-        ASSETS_TO_CACHE.map((url) => cache.add(url))
-      );
-    })
-  );
-  self.skipWaiting();
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text-main);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden { display: none !important; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+/* ── STATUS KONEKSI & ANTREAN BAR ────────────────────────────────────────── */
+.status-strip {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  height: 44px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.25s ease;
+}
+.status-strip.is-online {
+  background-color: #DCFCE7;
+  color: #14532D;
+  border-bottom: 1px solid #86EFAC;
+}
+.status-strip.is-offline {
+  background-color: #FEF3C7;
+  color: #78350F;
+  border-bottom: 1px solid #FCD34D;
+}
+.status-left, .status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.queue-pill {
+  background: var(--primary);
+  color: #FFFFFF;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.btn-sync-mini {
+  background: var(--primary);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sync-progress-wrap {
+  width: 100%;
+  height: 4px;
+  background: #E2E8F0;
+}
+.sync-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--primary-soft);
+  transition: width 0.3s ease;
+}
+
+/* ── HALAMAN LOGIN ───────────────────────────────────────────────────────── */
+.view-page { display: none; }
+.view-page.active { display: block; }
+
+.login-wrapper {
+  min-height: calc(100vh - 44px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+}
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 28px 24px;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+.brand-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+.brand-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 12px;
+  border-radius: 14px;
+  background: var(--primary);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.brand-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--primary);
+}
+.brand-sub {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.login-note {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ── FORM & INPUT STANDAR ────────────────────────────────────────────────── */
+.form-group { margin-bottom: 14px; }
+.form-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+.req { color: var(--danger); }
+.form-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  font-size: 16px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: var(--text-main);
+}
+.form-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(27, 67, 50, 0.14);
+}
+.readonly-input {
+  background: #F1F5F9;
+  color: #334155;
+  font-weight: 600;
+}
+.field-error {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.helper-text {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ── TOMBOL (MINIMAL 48PX TARGET SENTUH) ─────────────────────────────────── */
+.btn-primary {
+  min-height: 48px;
+  padding: 12px 18px;
+  background: var(--primary);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.btn-primary:hover { background: var(--primary-soft); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-full { width: 100%; }
+
+.btn-outline {
+  min-height: 48px;
+  padding: 10px 16px;
+  background: #FFFFFF;
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.btn-outline-sm {
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--primary-tint);
+  color: var(--primary);
+  border: 1px solid #A7F3D0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.btn-outline-sm:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-danger {
+  min-height: 48px;
+  padding: 10px 16px;
+  background: var(--danger);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-logout-side {
+  width: 100%;
+  min-height: 46px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.btn-icon-close {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: #F1F5F9;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* ── LAYOUT UTAMA & NAVIGASI ──────────────────────────────────────────────── */
+.app-shell {
+  display: flex;
+  min-height: calc(100vh - 44px);
+  align-items: stretch;
+}
+.desktop-sidebar {
+  display: none;
+}
+.main-viewport {
+  flex: 1;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 14px 14px 92px;
+}
+
+/* Header Mobile */
+.mobile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--primary);
+  color: #FFFFFF;
+  padding: 12px 14px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.mob-title { font-size: 17px; font-weight: 800; }
+.mob-sub { font-size: 13px; color: #D1FAE5; }
+.role-pill {
+  background: #FFFFFF;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+/* Bottom Navigation Mobile */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 68px;
+  background: #FFFFFF;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 850;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.bnav-item {
+  flex: 1;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  position: relative;
+  cursor: pointer;
+}
+.bnav-item.active {
+  color: var(--primary);
+  background: var(--primary-tint);
+}
+.bnav-badge {
+  position: absolute;
+  top: 6px;
+  right: 22%;
+  background: var(--danger);
+  color: #FFFFFF;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+/* ── SPA SECTIONS & KARTU ────────────────────────────────────────────────── */
+.spa-view { display: none; }
+.spa-view.active { display: block; }
+
+.section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.section-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--primary);
+}
+.card-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+/* Stage Selector Cards */
+.stage-selector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.stage-card {
+  min-height: 76px;
+  padding: 10px 6px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  text-align: center;
+}
+.stage-card strong { font-size: 14px; }
+.stage-step { font-size: 12px; color: var(--text-muted); }
+.stage-card.active {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+/* GPS & Multi-Foto */
+.gps-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.gmaps-link-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--primary-tint);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.gmaps-link-box a { color: var(--primary); text-decoration: underline; }
+
+.foto-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.count-badge {
+  background: var(--primary);
+  color: #FFFFFF;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.foto-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.btn-photo-pick {
+  min-height: 50px;
+  background: var(--primary-soft);
+  color: #FFFFFF;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 8px;
+  text-align: center;
+}
+.btn-photo-pick.secondary {
+  background: #FFFFFF;
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+}
+.foto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.foto-thumb-card {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  aspect-ratio: 4 / 3;
+  background: #0F172A;
+}
+.foto-thumb-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.btn-del-foto {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(185, 28, 28, 0.92);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* ── DASHBOARD KPI, CHARTS & PETA LOKASI ─────────────────────────────────── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.kpi-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+}
+.kpi-label { font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.kpi-val { font-size: 26px; font-weight: 800; color: var(--primary); margin-top: 4px; }
+.chart-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.chart-title { font-size: 16px; font-weight: 800; margin-bottom: 10px; color: var(--primary); }
+.chart-canvas-wrap { position: relative; height: 240px; width: 100%; }
+
+.map-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.map-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+}
+.dashboard-map-box {
+  width: 100%;
+  height: 360px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  z-index: 1;
+}
+
+/* ── DAFTAR LAPORAN & BADGE STATUS ───────────────────────────────────────── */
+.search-bar-wrap { margin-bottom: 12px; }
+.card-list { display: flex; flex-direction: column; gap: 10px; }
+.data-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+}
+.data-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.data-card-title { font-size: 16px; font-weight: 800; color: var(--text-main); }
+.data-card-meta { font-size: 14px; color: var(--text-muted); margin-bottom: 8px; }
+.data-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge-wait { background: #FEF3C7; color: #92400E; }
+.badge-ok { background: #DCFCE7; color: #166534; }
+.badge-rev { background: #FEE2E2; color: #991B1B; }
+.badge-local { background: #E0F2FE; color: #075985; }
+
+/* ── ADMIN DATA MASTER (TABS & TABEL) ────────────────────────────────────── */
+.tab-bar { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; }
+.tab-btn {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab-btn.active {
+  background: var(--primary);
+  color: #FFFFFF;
+  border-color: var(--primary);
+}
+.master-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.master-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+  min-width: 620px;
+}
+.master-table thead {
+  background-color: var(--primary);
+  color: #FFFFFF;
+}
+.master-table th {
+  padding: 12px 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.master-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #E2E8F0;
+  vertical-align: middle;
+  color: var(--text-main);
+}
+.master-table tbody tr:nth-child(even) {
+  background-color: #F8FAFC;
+}
+.master-table tbody tr:hover {
+  background-color: var(--primary-tint);
+}
+.master-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.table-action-cell {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* ── PROFIL ──────────────────────────────────────────────────────────────── */
+.profile-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid #E2E8F0;
+  font-size: 15px;
+}
+.profile-row:last-child { border-bottom: none; }
+
+/* ── BOTTOM SHEET & MODAL DIALOG ─────────────────────────────────────────── */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 950;
+}
+.bottom-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border-radius: 20px 20px 0 0;
+  padding: 18px;
+  z-index: 960;
+}
+.sheet-header, .modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #E2E8F0;
+}
+.sheet-footer, .modal-footer {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.sheet-footer button, .modal-footer button { flex: 1; }
+
+.modal-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(100% - 24px);
+  max-width: 680px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 18px;
+  z-index: 970;
+}
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: 14px;
+  gap: 12px;
+}
+
+/* ── TOAST NOTIFIKASI ────────────────────────────────────────────────────── */
+.toast-container {
+  position: fixed;
+  top: 54px;
+  right: 14px;
+  left: 14px;
+  max-width: 420px;
+  margin-left: auto;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast-item {
+  background: #0F172A;
+  color: #FFFFFF;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+}
+.toast-item.error { background: var(--danger); }
+.toast-item.warn { background: #B45309; }
+
+/* Skeleton Loading */
+.skeleton-card {
+  height: 92px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  margin-bottom: 10px;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ── DESKTOP SIDEBAR (>= 900PX) ───────────────────────────────────────────── */
+@media (min-width: 900px) {
+  .desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 260px;
+    background: var(--primary);
+    color: #FFFFFF;
+    padding: 20px 16px;
+    position: fixed;
+    top: 44px;
+    left: 0;
+    bottom: 0;
+    overflow-y: auto;
+    z-index: 800;
+  }
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 16px;
+  }
+  .user-badge-box {
+    background: rgba(255,255,255,0.12);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 18px;
+  }
+  .user-satker { font-weight: 700; font-size: 15px; }
+  .user-role-tag { font-size: 13px; color: #A7F3D0; margin-top: 2px; }
+  .sidebar-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sidebar-bottom {
+    margin-top: auto;
+    padding-top: 16px;
+  }
+  .snav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #E2E8F0;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .snav-item-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .snav-item:hover, .snav-item.active {
+    background: var(--primary-soft);
+    color: #FFFFFF;
+    font-weight: 700;
+  }
+  .bottom-nav, .mobile-header { display: none; }
+  .main-viewport {
+    margin-left: 260px;
+    max-width: calc(100% - 260px);
+    padding: 24px 32px 32px;
+  }
+  .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+  .chart-grid { grid-template-columns: 1fr 1fr; }
+}
+  </style>
+</head>
+<body>
+
+  <!-- BAR STATUS KONEKSI & ANTREAN (SELALU TERLIHAT DI ATAS) -->
+  <header id="statusStrip" class="status-strip is-online" role="status" aria-live="polite">
+    <div class="status-left">
+      <span id="statusDot" class="status-dot"></span>
+      <span id="statusText">Online — Terhubung</span>
+    </div>
+    <div class="status-right">
+      <span id="queueBadge" class="queue-pill hidden">0 Antrean</span>
+      <button type="button" id="btnSyncNow" class="btn-sync-mini hidden" onclick="triggerAutoSync(true)">
+        Kirim Sekarang
+      </button>
+    </div>
+  </header>
+
+  <!-- PROGRESS BAR SINKRONISASI -->
+  <div id="syncProgressWrap" class="sync-progress-wrap hidden">
+    <div id="syncProgressBar" class="sync-progress-bar"></div>
+  </div>
+
+  <!-- TOAST NOTIFIKASI -->
+  <div id="toastContainer" class="toast-container" aria-live="assertive"></div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: LOGIN SEDERHANA (USERNAME SATKER & PASSWORD SAJA)             -->
+  <!-- ===================================================================== -->
+  <main id="page-login" class="view-page active">
+    <div class="login-wrapper">
+      <div class="login-card">
+        <div class="brand-header">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22v-9"/><path d="M12 13C12 7 7 4 3 4c0 5 3 9 9 9Z"/><path d="M12 13c0-6 5-9 9-9 0 5-3 9-9 9Z"/>
+            </svg>
+          </div>
+          <h1 class="brand-title">Monitoring Tanaman</h1>
+          <p class="brand-sub">Perum Perhutani — Pelaporan Lapangan</p>
+        </div>
+
+        <form id="formLogin" onsubmit="handleLoginSubmit(event)" novalidate>
+          <div class="form-group">
+            <label for="loginUsername" class="form-label">Username Satker</label>
+            <input type="text" id="loginUsername" class="form-input" placeholder="Contoh: RPH Sumbermanggis" autocomplete="username" required>
+            <div id="errLoginUser" class="field-error"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="loginPassword" class="form-label">Kata Sandi</label>
+            <input type="password" id="loginPassword" class="form-input" placeholder="Masukkan kata sandi" autocomplete="current-password" required>
+            <div id="errLoginPass" class="field-error"></div>
+          </div>
+
+          <button type="submit" id="btnSubmitLogin" class="btn-primary btn-full">
+            <span>Masuk ke Aplikasi</span>
+          </button>
+        </form>
+
+        <p class="login-note">
+          Wilayah KPH, BKPH, dan RPH otomatis terisi sesuai akun Satker Anda.
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: SHELL UTAMA APLIKASI (SPA)                                    -->
+  <!-- ===================================================================== -->
+  <div id="appMainShell" class="app-shell hidden">
+
+    <!-- SIDEBAR DESKTOP -->
+    <aside class="desktop-sidebar" aria-label="Menu Utama">
+      <div>
+        <div class="sidebar-brand">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 22v-9"/><path d="M12 13C12 7 7 4 3 4c0 5 3 9 9 9Z"/><path d="M12 13c0-6 5-9 9-9 0 5-3 9-9 9Z"/>
+          </svg>
+          <span>Monitoring Tanaman</span>
+        </div>
+        <div class="user-badge-box">
+          <div id="sideUserSatker" class="user-satker">-</div>
+          <div id="sideUserRole" class="user-role-tag">-</div>
+        </div>
+        <nav id="desktopNavList" class="sidebar-menu"></nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button type="button" class="btn-logout-side" onclick="handleLogout()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Keluar Akun</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- KONTEN UTAMA -->
+    <div class="main-viewport">
+
+      <!-- HEADER MOBILE -->
+      <div class="mobile-header">
+        <div>
+          <div id="mobSatkerTitle" class="mob-title">-</div>
+          <div id="mobScopeSub" class="mob-sub">-</div>
+        </div>
+        <span id="mobRolePill" class="role-pill">-</span>
+      </div>
+
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION A: INPUT KEGIATAN LAPANGAN (RPH / ADMIN)                -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-input" class="spa-view">
+        <div class="section-header-row">
+          <div>
+            <h2 id="formInputTitle" class="section-title">Input Kegiatan Lapangan</h2>
+            <p class="helper-text">Data otomatis tersimpan di HP meskipun tanpa sinyal.</p>
+          </div>
+          <button type="button" id="btnCancelEdit" class="btn-outline-sm hidden" onclick="resetFormLaporan()">Batal Ubah</button>
+        </div>
+
+        <form id="formLaporan" onsubmit="handleSimpanLaporan(event)" novalidate>
+          <input type="hidden" id="inpIdLaporan">
+
+          <!-- PILIH TAHAPAN -->
+          <div class="card-box">
+            <label class="form-label">Pilih Tahapan Kegiatan <span class="req">*</span></label>
+            <div class="stage-selector-grid" role="radiogroup" aria-label="Tahapan Kegiatan">
+              <button type="button" class="stage-card active" data-stage="Pasang Acir" onclick="selectStage('Pasang Acir')">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21"/><polyline points="8 7 12 3 16 7"/></svg>
+                <strong>Pasang Acir</strong>
+                <span class="stage-step">Tahap 1</span>
+              </button>
+              <button type="button" class="stage-card" data-stage="Pembuatan Lubang" onclick="selectStage('Pembuatan Lubang')">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="15" rx="7" ry="3"/><line x1="12" y1="4" x2="12" y2="14"/></svg>
+                <strong>Pembuatan Lubang</strong>
+                <span class="stage-step">Tahap 2</span>
+              </button>
+              <button type="button" class="stage-card" data-stage="Penanaman" onclick="selectStage('Penanaman')">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-9"/><path d="M12 13C12 7 7 4 3 4c0 5 3 9 9 9Z"/><path d="M12 13c0-6 5-9 9-9 0 5-3 9-9 9Z"/></svg>
+                <strong>Penanaman</strong>
+                <span class="stage-step">Tahap 3</span>
+              </button>
+            </div>
+            <input type="hidden" id="inpTahapan" value="Pasang Acir">
+          </div>
+
+          <!-- IDENTITAS WAKTU & WILAYAH OTOMATIS -->
+          <div class="card-box">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="inpTanggal" class="form-label">Tanggal Kegiatan (Otomatis)</label>
+                <input type="date" id="inpTanggal" class="form-input readonly-input" readonly required>
+              </div>
+              <div class="form-group">
+                <label for="inpJam" class="form-label">Jam Kegiatan (Otomatis)</label>
+                <input type="time" id="inpJam" class="form-input readonly-input" step="1" readonly required>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="form-group">
+                <label for="inpKph" class="form-label">KPH</label>
+                <input type="text" id="inpKph" class="form-input readonly-input" readonly>
+              </div>
+              <div class="form-group">
+                <label for="inpBkph" class="form-label">BKPH</label>
+                <input type="text" id="inpBkph" class="form-input readonly-input" readonly>
+              </div>
+              <div class="form-group">
+                <label for="inpRph" class="form-label">RPH</label>
+                <input type="text" id="inpRph" class="form-input readonly-input" readonly>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="inpPetak" class="form-label">Nomor Petak <span class="req">*</span></label>
+                <select id="inpPetak" class="form-input" onchange="onPetakChange()" required>
+                  <option value="">-- Pilih Petak --</option>
+                </select>
+                <div id="errPetak" class="field-error"></div>
+              </div>
+              <div class="form-group">
+                <label for="inpKodePetak" class="form-label">Kode Petak</label>
+                <input type="text" id="inpKodePetak" class="form-input readonly-input" readonly placeholder="Otomatis terisi">
+              </div>
+            </div>
+
+            <!-- INFO RUJUKAN DATA TAHAP 1 (MUNCUL SAAT TAHAP 2 / TAHAP 3) -->
+            <div id="infoRujukanTahap1" class="gmaps-link-box hidden" style="margin-top:4px;"></div>
+          </div>
+
+          <!-- DATA TANAMAN (HANYA TAMPIL DI TAHAP 1: PASANG ACIR) -->
+          <div id="cardDataTanaman" class="card-box">
+            <div class="form-group">
+              <label for="inpTanaman" class="form-label">Nama Tanaman <span class="req">*</span></label>
+              <select id="inpTanaman" class="form-input" onchange="onTanamanChange()" required>
+                <option value="">-- Pilih Tanaman --</option>
+              </select>
+              <div id="errTanaman" class="field-error"></div>
+            </div>
+
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="inpJenisTanaman" class="form-label">Jenis Tanaman</label>
+                <input type="text" id="inpJenisTanaman" class="form-input readonly-input" readonly placeholder="Otomatis terisi">
+              </div>
+              <div class="form-group">
+                <label for="inpJarakTanam" class="form-label">Jarak Tanam <span class="req">*</span></label>
+                <input type="text" id="inpJarakTanam" class="form-input" placeholder="Contoh: 3x2 m" required>
+                <div id="errJarak" class="field-error"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- KOORDINAT GPS & GOOGLE MAPS OTOMATIS -->
+          <div class="card-box">
+            <div class="gps-header-row">
+              <div>
+                <span class="form-label" style="margin-bottom:0;">Koordinat Lokasi GPS</span>
+                <div id="gpsSourceText" class="helper-text">Mendeteksi lokasi GPS...</div>
+              </div>
+              <button type="button" id="btnPerbaruiGps" class="btn-outline-sm" onclick="ambilGpsPerangkat(true)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+                <span>Perbarui GPS</span>
+              </button>
+            </div>
+
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="inpLat" class="form-label">Latitude</label>
+                <input type="text" id="inpLat" class="form-input" placeholder="-7.xxxxxx">
+              </div>
+              <div class="form-group">
+                <label for="inpLng" class="form-label">Longitude</label>
+                <input type="text" id="inpLng" class="form-input" placeholder="112.xxxxxx">
+              </div>
+            </div>
+
+            <div id="gmapsPreviewWrap" class="gmaps-link-box hidden">
+              <a id="gmapsLink" href="#" target="_blank" rel="noopener">Lihat Titik di Google Maps</a>
+            </div>
+          </div>
+
+          <!-- UNGGAH MULTI-FOTO BER-WATERMARK (TERPISAH PER TAHAP) -->
+          <div class="card-box">
+            <div class="foto-header">
+              <div>
+                <label class="form-label" style="margin-bottom:2px;">Foto Dokumentasi <span id="fotoStageLabel">Tahap 1: Pasang Acir</span> (1–10 Foto) <span class="req">*</span></label>
+                <div class="helper-text">Setiap tahap menyimpan fotonya sendiri. Otomatis ditempel watermark waktu, GPS, dan petak.</div>
+              </div>
+              <span id="fotoCountText" class="count-badge">0 / 10</span>
+            </div>
+
+            <div class="foto-action-row">
+              <label class="btn-photo-pick" for="inputKamera">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Ambil Foto Kamera</span>
+              </label>
+              <input type="file" id="inputKamera" accept="image/*" capture="environment" class="sr-only" onchange="handlePilihFoto(event)">
+
+              <label class="btn-photo-pick secondary" for="inputGaleri">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>Pilih dari Galeri</span>
+              </label>
+              <input type="file" id="inputGaleri" accept="image/*" multiple class="sr-only" onchange="handlePilihFoto(event)">
+            </div>
+            <div id="errFoto" class="field-error"></div>
+
+            <div id="fotoPreviewGrid" class="foto-grid"></div>
+          </div>
+
+          <button type="submit" id="btnSimpanLaporan" class="btn-primary btn-full">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>Simpan Laporan</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION B: ANTREAN OFFLINE DI PERANGKAT                         -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-antrean" class="spa-view">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">Antrean Unggah Perangkat</h2>
+            <p class="helper-text">Otomatis terkirim ke server begitu HP mendapat sinyal.</p>
+          </div>
+          <button type="button" class="btn-primary" onclick="triggerAutoSync(true)">Kirim Semua</button>
+        </div>
+        <div id="antreanListContainer" class="card-list"></div>
+      </section>
+
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION C: DASHBOARD GRAFIK, PROGRES & PETA LOKASI TANAMAN      -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-dashboard" class="spa-view">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">Ringkasan Monitoring Tanaman</h2>
+            <p id="dashLastUpdated" class="helper-text">Menampilkan data terbaru</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn-outline-sm" onclick="openFilterSheet()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span>Filter</span>
+            </button>
+            <button type="button" class="btn-outline-sm" onclick="refreshAllData(true)">Muat Ulang</button>
+          </div>
+        </div>
+
+        <!-- KARTU RINGKASAN ANGKA -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Laporan</div>
+            <div id="kpiTotal" class="kpi-val">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pasang Acir</div>
+            <div id="kpiAcir" class="kpi-val">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pembuatan Lubang</div>
+            <div id="kpiLubang" class="kpi-val">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Penanaman</div>
+            <div id="kpiTanam" class="kpi-val">0</div>
+          </div>
+        </div>
+
+        <!-- GRAFIK VISUAL -->
+        <div class="chart-grid">
+          <div class="card-box">
+            <h3 class="chart-title">Progres Tahapan per Wilayah</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartWilayah"></canvas></div>
+          </div>
+          <div class="card-box">
+            <h3 class="chart-title">Status Verifikasi Laporan</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartStatus"></canvas></div>
+          </div>
+        </div>
+
+        <!-- PETA INTERAKTIF TITIK LOKASI TANAMAN -->
+        <div class="card-box">
+          <div class="map-header-row">
+            <div>
+              <h3 class="chart-title" style="margin-bottom:2px;">Peta Titik Lokasi Tanaman</h3>
+              <div id="mapPointSummary" class="helper-text">Menampilkan lokasi petak yang sudah ditandai GPS</div>
+            </div>
+            <div class="map-legend-row">
+              <span class="legend-item"><span class="legend-dot" style="background:#D97706;"></span>Pasang Acir</span>
+              <span class="legend-item"><span class="legend-dot" style="background:#2563EB;"></span>Pembuatan Lubang</span>
+              <span class="legend-item"><span class="legend-dot" style="background:#15803D;"></span>Penanaman</span>
+            </div>
+          </div>
+          <div id="dashboardMapContainer" class="dashboard-map-box"></div>
+        </div>
+      </section>
+
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION D: RIWAYAT & VERIFIKASI LAPORAN                         -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-riwayat" class="spa-view">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">Daftar Laporan &amp; Verifikasi</h2>
+            <p class="helper-text">Ketuk kartu laporan untuk melihat foto, peta, atau cetak PDF.</p>
+          </div>
+          <button type="button" class="btn-outline-sm" onclick="openFilterSheet()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <span>Filter Wilayah</span>
+          </button>
+        </div>
+
+        <div class="search-bar-wrap">
+          <input type="search" id="searchLaporanInput" class="form-input" placeholder="Cari nomor petak, nama tanaman, atau RPH..." oninput="handleSearchLaporan(this.value)">
+        </div>
+
+        <div id="laporanListContainer">
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+        </div>
+      </section>
+
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION E: DATA MASTER (KHUSUS ADMINISTRATOR)                   -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-master" class="spa-view">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">Manajemen Data Master</h2>
+            <p class="helper-text">Kelola akun Satker (2.000 pengguna), wilayah petak, dan jenis tanaman.</p>
+          </div>
+        </div>
+
+        <div class="tab-bar">
+          <button type="button" class="tab-btn active" data-tab="users" onclick="switchMasterTab('users')">Akun Satker</button>
+          <button type="button" class="tab-btn" data-tab="wilayah" onclick="switchMasterTab('wilayah')">Wilayah &amp; Petak</button>
+          <button type="button" class="tab-btn" data-tab="tanaman" onclick="switchMasterTab('tanaman')">Master Tanaman</button>
+        </div>
+
+        <div class="card-box">
+          <div class="section-header-row">
+            <h3 id="masterSubTitle" style="font-size:17px;">Daftar Akun Satker</h3>
+            <button type="button" class="btn-primary" onclick="openMasterModal()">+ Tambah Baru</button>
+          </div>
+          <div id="masterTableContainer"></div>
+        </div>
+      </section>
+
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION F: PROFIL & PENGATURAN OFFLINE                          -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-profil" class="spa-view">
+        <h2 class="section-title" style="margin-bottom:12px;">Profil Satuan Kerja</h2>
+        <div class="card-box">
+          <div class="profile-row"><span>Satuan Kerja</span><strong id="profSatker">-</strong></div>
+          <div class="profile-row"><span>Peran Akses</span><strong id="profRole">-</strong></div>
+          <div class="profile-row"><span>Wilayah KPH</span><strong id="profKph">-</strong></div>
+          <div class="profile-row"><span>Wilayah BKPH</span><strong id="profBkph">-</strong></div>
+          <div class="profile-row"><span>Wilayah RPH</span><strong id="profRph">-</strong></div>
+          <div class="profile-row"><span>Cache Master Offline</span><strong id="profMasterCount">-</strong></div>
+        </div>
+
+        <button type="button" class="btn-outline btn-full" style="margin-bottom:12px;" onclick="refreshAllData(true)">
+          Perbarui Data Master &amp; Cache Offline
+        </button>
+
+        <button type="button" class="btn-danger btn-full" onclick="handleLogout()">
+          Keluar dari Akun
+        </button>
+      </section>
+
+    </div>
+
+    <!-- BOTTOM NAVIGATION MOBILE -->
+    <nav id="mobileBottomNav" class="bottom-nav" aria-label="Navigasi Bawah"></nav>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM SHEET FILTER (KPH, BKPH, RPH, TAHAP, STATUS, TANGGAL)          -->
+  <!-- ===================================================================== -->
+  <div id="filterSheetBackdrop" class="sheet-backdrop hidden" onclick="closeFilterSheet()"></div>
+  <div id="filterSheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-label="Filter Data">
+    <div class="sheet-header">
+      <h3>Filter Laporan &amp; Grafik</h3>
+      <button type="button" class="btn-icon-close" onclick="closeFilterSheet()" aria-label="Tutup">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="form-group">
+        <label for="fltKph" class="form-label">KPH</label>
+        <select id="fltKph" class="form-input" onchange="applyLocalFilters()"><option value="">Semua KPH</option></select>
+      </div>
+      <div class="form-group">
+        <label for="fltBkph" class="form-label">BKPH</label>
+        <select id="fltBkph" class="form-input" onchange="applyLocalFilters()"><option value="">Semua BKPH</option></select>
+      </div>
+      <div class="form-group">
+        <label for="fltRph" class="form-label">RPH</label>
+        <select id="fltRph" class="form-input" onchange="applyLocalFilters()"><option value="">Semua RPH</option></select>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="fltTahap" class="form-label">Tahapan</label>
+          <select id="fltTahap" class="form-input" onchange="applyLocalFilters()">
+            <option value="">Semua Tahapan</option>
+            <option value="Pasang Acir">Pasang Acir</option>
+            <option value="Pembuatan Lubang">Pembuatan Lubang</option>
+            <option value="Penanaman">Penanaman</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fltStatus" class="form-label">Status Verifikasi</label>
+          <select id="fltStatus" class="form-input" onchange="applyLocalFilters()">
+            <option value="">Semua Status</option>
+            <option value="Menunggu Verifikasi BKPH">Menunggu Verifikasi BKPH</option>
+            <option value="Terverifikasi BKPH">Terverifikasi BKPH</option>
+            <option value="Terverifikasi KPH (Final)">Terverifikasi KPH (Final)</option>
+            <option value="Perlu Revisi">Perlu Revisi</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="fltTanggal" class="form-label">Tanggal Kegiatan</label>
+        <input type="date" id="fltTanggal" class="form-input" onchange="applyLocalFilters()">
+      </div>
+    </div>
+    <div class="sheet-footer">
+      <button type="button" class="btn-outline" onclick="resetFilters()">Reset Filter</button>
+      <button type="button" class="btn-primary" onclick="closeFilterSheet()">Terapkan</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DETAIL LAPORAN, VERIFIKASI BERJENJANG & CETAK PDF               -->
+  <!-- ===================================================================== -->
+  <div id="detailModalBackdrop" class="sheet-backdrop hidden" onclick="closeDetailModal()"></div>
+  <div id="detailModal" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-label="Detail Laporan">
+    <div class="modal-header">
+      <h3 id="detailModalTitle">Detail Laporan Tanaman</h3>
+      <button type="button" class="btn-icon-close" onclick="closeDetailModal()" aria-label="Tutup">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="detailModalBody" class="modal-body"></div>
+    <div id="detailModalFooter" class="modal-footer"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL TAMBAH / EDIT DATA MASTER (ADMIN)                               -->
+  <!-- ===================================================================== -->
+  <div id="masterModalBackdrop" class="sheet-backdrop hidden" onclick="closeMasterModal()"></div>
+  <div id="masterModal" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-label="Form Data Master">
+    <div class="modal-header">
+      <h3 id="masterModalTitle">Form Master Data</h3>
+      <button type="button" class="btn-icon-close" onclick="closeMasterModal()" aria-label="Tutup">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <form id="formMasterCrud" onsubmit="handleSaveMaster(event)"></form>
+  </div>
+
+  <script>
+/**
+ * ============================================================================
+ * APLIKASI MONITORING TANAMAN — CLIENT SPA & OFFLINE-FIRST ENGINE
+ * ============================================================================
+ */
+
+// ── KONFIGURASI HYBRID API (GAS WEBAPP / GITHUB PAGES) ──────────────────────
+// Isi dengan URL Web App Google Apps Script (/exec) Anda sebelum upload ke GitHub Pages.
+const GAS_API_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOY_GAS_ANDA/exec';
+
+// ── STATE GLOBAL APLIKASI ───────────────────────────────────────────────────
+const State = {
+  token: null,
+  profil: null,
+  masterWilayah: [],
+  masterTanaman: [],
+  laporanServer: [],
+  rekapServer: null,
+  antreanLokal: [],
+  draftFotosByStage: {
+    'Pasang Acir': [],
+    'Pembuatan Lubang': [],
+    'Penanaman': []
+  },
+  waktuByStage: {
+    'Pasang Acir': null,
+    'Pembuatan Lubang': null,
+    'Penanaman': null
+  },
+  isSyncing: false,
+  activeView: 'dashboard',
+  activeMasterTab: 'users',
+  adminCache: { users: [], wilayah: [], tanaman: [] },
+  charts: { wilayah: null, status: null },
+  mapInstance: null,
+  mapMarkerLayer: null,
+  searchQuery: ''
+};
+
+// ── IKON SVG INLINE (TANPA EMOJI, BEBAS KETERGANTUNGAN INTERNET) ─────────────
+const ICONS = {
+  plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  queue: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+  chart: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  list: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+  db: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+  user: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>',
+  clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  alert: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+};
+
+// ============================================================================
+// 1. INDEXEDDB WRAPPER (ANTREAN LAPORAN, FOTO BLOB & CACHE OFFLINE)
+// ============================================================================
+const LocalDB = {
+  db: null,
+  init() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('MonitoringTanamanDB_v2', 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('antrean_laporan')) {
+          db.createObjectStore('antrean_laporan', { keyPath: 'id_laporan' });
+        }
+        if (!db.objectStoreNames.contains('foto_blobs')) {
+          db.createObjectStore('foto_blobs', { keyPath: 'foto_key' });
+        }
+        if (!db.objectStoreNames.contains('cache_store')) {
+          db.createObjectStore('cache_store', { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = (e) => { this.db = e.target.result; resolve(); };
+      req.onerror = (e) => reject(e.target.error);
+    });
+  },
+  put(storeName, value) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).put(value);
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+    });
+  },
+  get(storeName, key) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = (e) => reject(e.target.error);
+    });
+  },
+  getAll(storeName) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = (e) => reject(e.target.error);
+    });
+  },
+  del(storeName, key) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+    });
+  }
+};
+
+// ============================================================================
+// 2. TRANSPORT API (HYBRID: google.script.run ATAU fetch text/plain)
+// ============================================================================
+function callBackend(aksi, data = {}) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.onLine) {
+      return reject(new Error('Perangkat sedang offline.'));
+    }
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler(res => resolve(res))
+        .withFailureHandler(err => reject(err))
+        .apiRpc(aksi, State.token, data);
+    } else if (GAS_API_URL && !GAS_API_URL.includes('GANTI_DENGAN_ID_DEPLOY')) {
+      fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ aksi, token: State.token, data })
+      })
+      .then(r => r.json())
+      .then(res => resolve(res))
+      .catch(err => reject(err));
+    } else {
+      reject(new Error('URL GAS_API_URL belum diisi pada index.html.'));
+    }
+  });
+}
+
+// ============================================================================
+// 3. INISIALISASI APLIKASI & PENANGANAN KONEKSI ONLINE/OFFLINE
+// ============================================================================
+document.addEventListener('DOMContentLoaded', async () => {
+  await LocalDB.init();
+  updateConnectionBanner();
+
+  window.addEventListener('online', () => {
+    updateConnectionBanner();
+    showToast('Koneksi internet kembali aktif. Memulai sinkronisasi...', 'info');
+    triggerAutoSync(false);
+  });
+
+  window.addEventListener('offline', () => {
+    updateConnectionBanner();
+    showToast('Mode Offline aktif. Semua input disimpan aman di HP.', 'warn');
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine && State.token) {
+      triggerAutoSync(false);
+    }
+  });
+
+  const savedAuth = localStorage.getItem('mt_auth_v2');
+  if (savedAuth) {
+    try {
+      const parsed = JSON.parse(savedAuth);
+      if (parsed.token && parsed.profil) {
+        State.token = parsed.token;
+        State.profil = parsed.profil;
+        await enterAuthenticatedShell();
+        return;
+      }
+    } catch (e) {}
+  }
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
-});
+function updateConnectionBanner() {
+  const strip = document.getElementById('statusStrip');
+  const txt = document.getElementById('statusText');
+  const badge = document.getElementById('queueBadge');
+  const btnSync = document.getElementById('btnSyncNow');
 
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+  const pendingCount = State.antreanLokal.filter(a => a.status_sync !== 'terkirim').length;
+
+  if (navigator.onLine) {
+    strip.classList.remove('is-offline');
+    strip.classList.add('is-online');
+    txt.textContent = 'Online — Terhubung';
+  } else {
+    strip.classList.remove('is-online');
+    strip.classList.add('is-offline');
+    txt.textContent = 'Offline — Tersimpan Lokal';
+  }
+
+  if (pendingCount > 0) {
+    badge.textContent = `${pendingCount} Antrean`;
+    badge.classList.remove('hidden');
+    btnSync.classList.toggle('hidden', !navigator.onLine);
+  } else {
+    badge.classList.add('hidden');
+    btnSync.classList.add('hidden');
+  }
+}
+
+// ============================================================================
+// 4. AUTENTIKASI & NAVIGASI SPA 0 MS
+// ============================================================================
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  document.getElementById('errLoginUser').textContent = username ? '' : 'Username Satker wajib diisi.';
+  document.getElementById('errLoginPass').textContent = password ? '' : 'Kata sandi wajib diisi.';
+  if (!username || !password) return;
+
+  if (!navigator.onLine) {
+    showToast('Login pertama kali memerlukan koneksi internet.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btnSubmitLogin');
+  btn.disabled = true;
+  btn.querySelector('span').textContent = 'Memverifikasi...';
+
+  try {
+    const res = await callBackend('login', { username, password });
+    if (!res.sukses) {
+      showToast(res.pesan || 'Login gagal.', 'error');
+      return;
+    }
+
+    State.token = res.data.token;
+    State.profil = res.data.profil;
+    localStorage.setItem('mt_auth_v2', JSON.stringify({
+      token: res.data.token,
+      expiresAt: res.data.expiresAt,
+      profil: res.data.profil
+    }));
+
+    await enterAuthenticatedShell();
+    showToast(`Selamat bertugas, ${State.profil.satker}`, 'info');
+  } catch (err) {
+    showToast('Gagal login: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.querySelector('span').textContent = 'Masuk ke Aplikasi';
+  }
+}
+
+async function enterAuthenticatedShell() {
+  document.getElementById('page-login').classList.remove('active');
+  document.getElementById('appMainShell').classList.remove('hidden');
+
+  const p = State.profil;
+  document.getElementById('sideUserSatker').textContent = p.satker;
+  document.getElementById('sideUserRole').textContent = `Peran: ${p.role}`;
+  document.getElementById('mobSatkerTitle').textContent = p.satker;
+  document.getElementById('mobScopeSub').textContent = p.role === 'RPH' ? `${p.bkph} • ${p.kph}` : p.kph;
+  document.getElementById('mobRolePill').textContent = p.role;
+
+  document.getElementById('profSatker').textContent = p.satker;
+  document.getElementById('profRole').textContent = p.role;
+  document.getElementById('profKph').textContent = p.kph;
+  document.getElementById('profBkph').textContent = p.bkph;
+  document.getElementById('profRph').textContent = p.rph;
+
+  renderRoleNavigation(p.role);
+
+  State.antreanLokal = await LocalDB.getAll('antrean_laporan');
+  updateConnectionBanner();
+
+  const cachedMaster = await LocalDB.get('cache_store', 'master_data');
+  if (cachedMaster) {
+    State.masterWilayah = cachedMaster.wilayah || [];
+    State.masterTanaman = cachedMaster.tanaman || [];
+    populateMasterDropdowns();
+  }
+
+  const cachedLap = await LocalDB.get('cache_store', 'laporan_server');
+  if (cachedLap) State.laporanServer = cachedLap.items || [];
+
+  const cachedRekap = await LocalDB.get('cache_store', 'rekap_server');
+  if (cachedRekap) State.rekapServer = cachedRekap.rekap || null;
+
+  const landing = p.role === 'RPH' ? 'input' : 'dashboard';
+  navigateSpa(landing);
+
+  if (navigator.onLine) {
+    refreshAllData(false);
+    triggerAutoSync(false);
+  }
+}
+
+function renderRoleNavigation(role) {
+  const menusByRole = {
+    RPH: [
+      { id: 'input', label: 'Input', icon: ICONS.plus },
+      { id: 'antrean', label: 'Antrean', icon: ICONS.queue, badge: true },
+      { id: 'riwayat', label: 'Riwayat', icon: ICONS.list },
+      { id: 'dashboard', label: 'Ringkasan', icon: ICONS.chart },
+      { id: 'profil', label: 'Profil', icon: ICONS.user }
+    ],
+    BKPH: [
+      { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'riwayat', label: 'Verifikasi', icon: ICONS.list },
+      { id: 'input', label: 'Input', icon: ICONS.plus },
+      { id: 'antrean', label: 'Antrean', icon: ICONS.queue, badge: true },
+      { id: 'profil', label: 'Profil', icon: ICONS.user }
+    ],
+    KPH: [
+      { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'riwayat', label: 'Verifikasi', icon: ICONS.list },
+      { id: 'input', label: 'Input', icon: ICONS.plus },
+      { id: 'antrean', label: 'Antrean', icon: ICONS.queue, badge: true },
+      { id: 'profil', label: 'Profil', icon: ICONS.user }
+    ],
+    DIVRE: [
+      { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'riwayat', label: 'Rekap Lintas KPH', icon: ICONS.list },
+      { id: 'profil', label: 'Profil', icon: ICONS.user }
+    ],
+    ADMIN: [
+      { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'riwayat', label: 'Semua Laporan', icon: ICONS.list },
+      { id: 'master', label: 'Data Master', icon: ICONS.db },
+      { id: 'input', label: 'Input', icon: ICONS.plus },
+      { id: 'profil', label: 'Profil', icon: ICONS.user }
+    ]
+  };
+
+  const items = menusByRole[role] || menusByRole.RPH;
+  const bnav = document.getElementById('mobileBottomNav');
+  const snav = document.getElementById('desktopNavList');
+
+  bnav.innerHTML = items.map(m => `
+    <button type="button" class="bnav-item" data-nav="${m.id}" onclick="navigateSpa('${m.id}')">
+      ${m.icon}
+      <span>${m.label}</span>
+      ${m.badge ? '<span id="bnavQueueCount" class="bnav-badge hidden">0</span>' : ''}
+    </button>
+  `).join('');
+
+  snav.innerHTML = items.map(m => `
+    <button type="button" class="snav-item" data-nav="${m.id}" onclick="navigateSpa('${m.id}')">
+      <span class="snav-item-left">${m.icon}<span>${m.label}</span></span>
+      ${m.badge ? '<span id="snavQueueCount" class="queue-pill hidden">0</span>' : ''}
+    </button>
+  `).join('');
+
+  updateQueueBadges();
+}
+
+function navigateSpa(viewId) {
+  State.activeView = viewId;
+  document.querySelectorAll('.spa-view').forEach(sec => sec.classList.remove('active'));
+  const target = document.getElementById('sec-' + viewId);
+  if (target) target.classList.add('active');
+
+  document.querySelectorAll('[data-nav]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.nav === viewId);
+  });
+
+  if (viewId === 'input' && !document.getElementById('inpIdLaporan').value) {
+    initFormDefaults();
+  } else if (viewId === 'antrean') {
+    renderAntreanList();
+  } else if (viewId === 'dashboard') {
+    renderDashboardView();
+  } else if (viewId === 'riwayat') {
+    renderLaporanList();
+  } else if (viewId === 'master') {
+    loadAdminMasterTab(State.activeMasterTab);
+  }
+}
+
+function handleLogout() {
+  localStorage.removeItem('mt_auth_v2');
+  State.token = null;
+  State.profil = null;
+  document.getElementById('appMainShell').classList.add('hidden');
+  document.getElementById('page-login').classList.add('active');
+}
+
+// ============================================================================
+// 5. FORM INPUT LAPANGAN, GPS SATELIT OFFLINE, EXIF & WATERMARK CANVAS
+// ============================================================================
+let activeGpsWatchId = null;
+
+function setWaktuSekarangOtomatis() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const min = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+
+  document.getElementById('inpTanggal').value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById('inpJam').value = `${hh}:${min}:${ss}`;
+}
+
+function initFormDefaults() {
+  setWaktuSekarangOtomatis();
+
+  const p = State.profil;
+  document.getElementById('inpKph').value = p.kph !== 'ALL' ? p.kph : '';
+  document.getElementById('inpBkph').value = p.bkph !== 'ALL' ? p.bkph : '';
+  document.getElementById('inpRph').value = p.rph !== 'ALL' ? p.rph : '';
+
+  ambilGpsPerangkat(false);
+}
+
+function updateStageCardBadges() {
+  const stages = [
+    { key: 'Pasang Acir', label: 'Tahap 1' },
+    { key: 'Pembuatan Lubang', label: 'Tahap 2' },
+    { key: 'Penanaman', label: 'Tahap 3' }
+  ];
+  stages.forEach(st => {
+    const btn = document.querySelector(`.stage-card[data-stage="${st.key}"] .stage-step`);
+    if (!btn) return;
+    const jml = (State.draftFotosByStage[st.key] || []).length;
+    btn.textContent = jml > 0 ? `${st.label} (${jml} Foto)` : st.label;
+  });
+}
+
+function selectStage(stageName) {
+  document.getElementById('inpTahapan').value = stageName;
+  document.querySelectorAll('.stage-card').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.stage === stageName);
+  });
+
+  const isTahap1 = stageName === 'Pasang Acir';
+  const cardTanaman = document.getElementById('cardDataTanaman');
+  const infoRujukan = document.getElementById('infoRujukanTahap1');
+  const fotoStageLabel = document.getElementById('fotoStageLabel');
+
+  if (cardTanaman) cardTanaman.classList.toggle('hidden', !isTahap1);
+  if (infoRujukan) infoRujukan.classList.toggle('hidden', isTahap1);
+
+  const stageTitleMap = {
+    'Pasang Acir': 'Tahap 1: Pasang Acir',
+    'Pembuatan Lubang': 'Tahap 2: Pembuatan Lubang',
+    'Penanaman': 'Tahap 3: Penanaman'
+  };
+  if (fotoStageLabel) fotoStageLabel.textContent = stageTitleMap[stageName] || stageName;
+
+  setWaktuSekarangOtomatis();
+  document.getElementById('errFoto').textContent = '';
+
+  renderDraftFotoGrid();
+
+  if (!isTahap1) {
+    const tanamanInput = document.getElementById('inpTanaman').value;
+    const jenisInput = document.getElementById('inpJenisTanaman').value;
+    const jarakInput = document.getElementById('inpJarakTanam').value;
+    if (tanamanInput && jarakInput && infoRujukan) {
+      infoRujukan.textContent = `Data Tahap 1: ${tanamanInput} (${jenisInput || '-'}) • Jarak ${jarakInput}`;
+    } else {
+      sinkronkanDataDariTahap1();
+    }
+  }
+}
+
+function sinkronkanDataDariTahap1() {
+  const petak = document.getElementById('inpPetak').value;
+  const kph = document.getElementById('inpKph').value;
+  const bkph = document.getElementById('inpBkph').value;
+  const rph = document.getElementById('inpRph').value;
+  const infoBox = document.getElementById('infoRujukanTahap1');
+
+  if (!petak) {
+    if (infoBox) infoBox.textContent = 'Pilih Nomor Petak untuk memuat otomatis data tanaman dari Tahap 1.';
+    return;
+  }
+
+  const semuaData = [...State.antreanLokal, ...State.laporanServer];
+  const ref = semuaData.find(d =>
+    String(d.petak) === String(petak) &&
+    (!kph || d.kph === kph) &&
+    (!bkph || d.bkph === bkph) &&
+    (!rph || d.rph === rph) &&
+    d.nama_tanaman &&
+    d.nama_tanaman !== '-'
+  );
+
+  if (ref) {
+    document.getElementById('inpTanaman').value = ref.nama_tanaman || '';
+    document.getElementById('inpJenisTanaman').value = ref.jenis_tanaman || '';
+    document.getElementById('inpJarakTanam').value = ref.jarak_tanam || '';
+    if (infoBox) {
+      infoBox.textContent = `Data Tahap 1: ${ref.nama_tanaman} (${ref.jenis_tanaman}) • Jarak ${ref.jarak_tanam}`;
+    }
+  } else {
+    document.getElementById('inpTanaman').value = '';
+    document.getElementById('inpJenisTanaman').value = '';
+    document.getElementById('inpJarakTanam').value = '';
+    if (infoBox) {
+      infoBox.textContent = 'Data awal Tahap 1 petak ini belum ditemukan di perangkat; foto tahapan tetap dapat langsung disimpan.';
+    }
+  }
+}
+
+function populateMasterDropdowns() {
+  const selPetak = document.getElementById('inpPetak');
+  selPetak.innerHTML = '<option value="">-- Pilih Petak --</option>' +
+    State.masterWilayah.map(w =>
+      `<option value="${w.nomor_petak}" data-kode="${w.kode_petak}" data-kph="${w.kph}" data-bkph="${w.bkph}" data-rph="${w.rph}">
+        Petak ${w.nomor_petak} (${w.rph})
+      </option>`
+    ).join('');
+
+  const selTanaman = document.getElementById('inpTanaman');
+  selTanaman.innerHTML = '<option value="">-- Pilih Tanaman --</option>' +
+    State.masterTanaman.map(t =>
+      `<option value="${t.nama_tanaman}" data-jenis="${t.jenis_tanaman}" data-jarak="${t.standar_jarak_tanam}">
+        ${t.nama_tanaman}
+      </option>`
+    ).join('');
+
+  document.getElementById('profMasterCount').textContent =
+    `${State.masterWilayah.length} Petak, ${State.masterTanaman.length} Tanaman`;
+
+  populateFilterDropdowns();
+}
+
+function onPetakChange() {
+  const sel = document.getElementById('inpPetak');
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt || !opt.value) {
+    document.getElementById('inpKodePetak').value = '';
+    if (document.getElementById('inpTahapan').value !== 'Pasang Acir') sinkronkanDataDariTahap1();
+    return;
+  }
+  document.getElementById('inpKodePetak').value = opt.dataset.kode || '';
+  if (!document.getElementById('inpKph').value) document.getElementById('inpKph').value = opt.dataset.kph || '';
+  if (!document.getElementById('inpBkph').value) document.getElementById('inpBkph').value = opt.dataset.bkph || '';
+  if (!document.getElementById('inpRph').value) document.getElementById('inpRph').value = opt.dataset.rph || '';
+
+  if (document.getElementById('inpTahapan').value !== 'Pasang Acir') {
+    sinkronkanDataDariTahap1();
+  }
+}
+
+function onTanamanChange() {
+  const sel = document.getElementById('inpTanaman');
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt || !opt.value) return;
+  document.getElementById('inpJenisTanaman').value = opt.dataset.jenis || '';
+  if (!document.getElementById('inpJarakTanam').value) {
+    document.getElementById('inpJarakTanam').value = opt.dataset.jarak || '';
+  }
+}
+
+function ambilGpsPerangkat(isManual = false) {
+  const srcTxt = document.getElementById('gpsSourceText');
+  const btnGps = document.getElementById('btnPerbaruiGps');
+
+  if (!window.isSecureContext && location.hostname !== 'localhost') {
+    const msgHttps = 'GPS diblokir karena belum HTTPS. Buka aplikasi lewat tautan https:// GitHub Pages.';
+    srcTxt.textContent = msgHttps;
+    srcTxt.style.color = '#B91C1C';
+    if (isManual) showToast(msgHttps, 'error');
+    return;
+  }
+
+  if (!navigator.geolocation) {
+    srcTxt.textContent = 'Browser HP tidak mendukung fitur GPS.';
+    srcTxt.style.color = '#B91C1C';
+    if (isManual) showToast('Browser HP tidak mendukung fitur GPS.', 'error');
+    return;
+  }
+
+  if (activeGpsWatchId !== null) {
+    navigator.geolocation.clearWatch(activeGpsWatchId);
+    activeGpsWatchId = null;
+  }
+
+  if (btnGps) btnGps.disabled = true;
+  srcTxt.style.color = '#1B4332';
+  srcTxt.textContent = navigator.onLine
+    ? 'Mengunci titik koordinat satelit...'
+    : 'Mode Offline: Mencari sinyal satelit GPS langsung (tunggu 15–30 detik di area terbuka)...';
+
+  let sudahDapatTitik = false;
+
+  const batasWaktu = setTimeout(() => {
+    if (activeGpsWatchId !== null) {
+      navigator.geolocation.clearWatch(activeGpsWatchId);
+      activeGpsWatchId = null;
+    }
+    if (btnGps) btnGps.disabled = false;
+
+    if (!sudahDapatTitik) {
+      const msg = 'Lokasi (GPS) di HP mati atau sinyal satelit terhalang. Aktifkan Lokasi di panel cepat HP lalu ketuk Perbarui GPS.';
+      srcTxt.textContent = msg;
+      srcTxt.style.color = '#B91C1C';
+      if (isManual) showToast(msg, 'warn');
+    }
+  }, 30000);
+
+  activeGpsWatchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      sudahDapatTitik = true;
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const akurasi = Math.round(pos.coords.accuracy);
+
+      document.getElementById('inpLat').value = lat;
+      document.getElementById('inpLng').value = lng;
+      srcTxt.style.color = '';
+      srcTxt.textContent = `Sumber: GPS Satelit${navigator.onLine ? '' : ' (Offline)'} • Akurasi ±${akurasi} m`;
+      srcTxt.dataset.source = 'GPS Satelit';
+      updateGmapsPreview(lat, lng);
+
+      if (akurasi <= 25) {
+        clearTimeout(batasWaktu);
+        navigator.geolocation.clearWatch(activeGpsWatchId);
+        activeGpsWatchId = null;
+        if (btnGps) btnGps.disabled = false;
+        if (isManual) showToast(`Koordinat terkunci (akurasi ±${akurasi} m).`, 'info');
+      } else if (btnGps) {
+        btnGps.disabled = false;
+      }
+    },
+    (err) => {
+      clearTimeout(batasWaktu);
+      if (activeGpsWatchId !== null) {
+        navigator.geolocation.clearWatch(activeGpsWatchId);
+        activeGpsWatchId = null;
+      }
+      if (btnGps) btnGps.disabled = false;
+
+      let pesan = 'Lokasi (GPS) di HP mati. Aktifkan Lokasi di pengaturan cepat HP lalu ketuk Perbarui GPS.';
+      if (err && err.code === 1) {
+        pesan = 'Izin lokasi ditolak. Aktifkan Lokasi di HP dan izinkan akses lokasi pada browser Chrome.';
+      } else if (err && err.code === 3) {
+        pesan = 'Sinyal satelit GPS terhalang kanopi/gedung. Geser ke area lebih terbuka lalu ketuk Perbarui GPS.';
+      }
+
+      srcTxt.textContent = pesan;
+      srcTxt.style.color = '#B91C1C';
+      if (isManual) showToast(pesan, 'warn');
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 30000,
+      maximumAge: 10000
+    }
+  );
+}
+
+function updateGmapsPreview(lat, lng) {
+  const wrap = document.getElementById('gmapsPreviewWrap');
+  const link = document.getElementById('gmapsLink');
+  if (lat && lng) {
+    link.href = `https://maps.google.com/?q=${lat},${lng}`;
+    wrap.classList.remove('hidden');
+  } else {
+    wrap.classList.add('hidden');
+  }
+}
+
+function extractExifGps(arrayBuffer) {
+  try {
+    const view = new DataView(arrayBuffer);
+    if (view.getUint16(0, false) !== 0xFFD8) return null;
+    let offset = 2;
+    while (offset < view.byteLength) {
+      const marker = view.getUint16(offset, false);
+      offset += 2;
+      if (marker === 0xFFE1) {
+        if (view.getUint32(offset + 2, false) !== 0x45786966) return null;
+        const tiffOffset = offset + 8;
+        const little = view.getUint16(tiffOffset, false) === 0x4949;
+        const ifd0 = tiffOffset + view.getUint32(tiffOffset + 4, little);
+        const entries = view.getUint16(ifd0, little);
+        let gpsIfdOffset = 0;
+        for (let i = 0; i < entries; i++) {
+          const ent = ifd0 + 2 + i * 12;
+          if (view.getUint16(ent, little) === 0x8825) {
+            gpsIfdOffset = tiffOffset + view.getUint32(ent + 8, little);
+          }
         }
-        return response;
-      }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
+        if (!gpsIfdOffset) return null;
+        const gpsEntries = view.getUint16(gpsIfdOffset, little);
+        let latRef = 'N', lonRef = 'E', latVals = null, lonVals = null;
+        const readRat = (off) => view.getUint32(off, little) / view.getUint32(off + 4, little);
+        for (let i = 0; i < gpsEntries; i++) {
+          const ent = gpsIfdOffset + 2 + i * 12;
+          const tag = view.getUint16(ent, little);
+          const valOff = tiffOffset + view.getUint32(ent + 8, little);
+          if (tag === 1) latRef = String.fromCharCode(view.getUint8(ent + 8));
+          if (tag === 2) latVals = [readRat(valOff), readRat(valOff + 8), readRat(valOff + 16)];
+          if (tag === 3) lonRef = String.fromCharCode(view.getUint8(ent + 8));
+          if (tag === 4) lonVals = [readRat(valOff), readRat(valOff + 8), readRat(valOff + 16)];
         }
+        if (latVals && lonVals) {
+          let lat = latVals[0] + latVals[1] / 60 + latVals[2] / 3600;
+          let lng = lonVals[0] + lonVals[1] / 60 + lonVals[2] / 3600;
+          if (latRef === 'S') lat = -lat;
+          if (lonRef === 'W') lng = -lng;
+          return { lat: lat.toFixed(6), lng: lng.toFixed(6) };
+        }
+      } else if ((marker & 0xFF00) !== 0xFF00) {
+        break;
+      } else {
+        offset += view.getUint16(offset, false);
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function handlePilihFoto(event) {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  if (!files.length) return;
+
+  setWaktuSekarangOtomatis();
+
+  const currentStage = document.getElementById('inpTahapan').value || 'Pasang Acir';
+  if (!State.draftFotosByStage[currentStage]) State.draftFotosByStage[currentStage] = [];
+
+  const listFotoTahap = State.draftFotosByStage[currentStage];
+  const sisaSlot = 10 - listFotoTahap.length;
+  if (sisaSlot <= 0) {
+    showToast(`Maksimal 10 foto untuk ${currentStage}.`, 'warn');
+    return;
+  }
+
+  State.waktuByStage[currentStage] = {
+    tanggal: document.getElementById('inpTanggal').value,
+    jam: document.getElementById('inpJam').value
+  };
+
+  const terpilih = files.slice(0, sisaSlot);
+  for (const file of terpilih) {
+    const buf = await file.arrayBuffer();
+    const exif = extractExifGps(buf);
+    if (exif && !document.getElementById('inpLat').value) {
+      document.getElementById('inpLat').value = exif.lat;
+      document.getElementById('inpLng').value = exif.lng;
+      const srcTxt = document.getElementById('gpsSourceText');
+      srcTxt.style.color = '';
+      srcTxt.textContent = 'Sumber: Metadata EXIF Foto';
+      srcTxt.dataset.source = 'EXIF Foto';
+      updateGmapsPreview(exif.lat, exif.lng);
+    }
+
+    const watermarkedBlob = await prosesKompresDanWatermark(file);
+    const previewUrl = URL.createObjectURL(watermarkedBlob);
+    listFotoTahap.push({
+      id: 'FT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      blob: watermarkedBlob,
+      previewUrl: previewUrl
+    });
+  }
+
+  document.getElementById('errFoto').textContent = '';
+  renderDraftFotoGrid();
+  updateStageCardBadges();
+}
+
+function prosesKompresDanWatermark(file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxW = 1280;
+      const scale = img.width > maxW ? (maxW / img.width) : 1;
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const tglRaw = document.getElementById('inpTanggal').value || '';
+      const tglParts = tglRaw.split('-');
+      const tglIndo = tglParts.length === 3 ? `${tglParts[2]}/${tglParts[1]}/${tglParts[0]}` : tglRaw;
+      const jam = document.getElementById('inpJam').value || '';
+      const lat = document.getElementById('inpLat').value || '-';
+      const lng = document.getElementById('inpLng').value || '-';
+      const kph = document.getElementById('inpKph').value || '';
+      const bkph = document.getElementById('inpBkph').value || '';
+      const rph = document.getElementById('inpRph').value || '';
+      const petak = document.getElementById('inpPetak').value || '-';
+      const kode = document.getElementById('inpKodePetak').value || '-';
+      const tahap = document.getElementById('inpTahapan').value || '';
+
+      const lines = [
+        `${tglIndo} ${jam} WIB | Koordinat: ${lat}, ${lng}`,
+        `${kph} - ${bkph} - ${rph} | Petak ${petak} (${kode})`,
+        `Tahap: ${tahap}`
+      ];
+
+      const fontSize = Math.max(14, Math.round(w * 0.019));
+      const pad = Math.round(fontSize * 0.7);
+      const lineH = Math.round(fontSize * 1.35);
+      const boxH = lines.length * lineH + pad * 1.5;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(0, h - boxH, w, boxH);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, pad, h - boxH + pad + (idx + 0.85) * lineH);
       });
-    })
-  );
-});
+
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.80);
+    };
+    img.src = url;
+  });
+}
+
+function renderDraftFotoGrid() {
+  const currentStage = document.getElementById('inpTahapan').value || 'Pasang Acir';
+  const listFoto = State.draftFotosByStage[currentStage] || [];
+  const grid = document.getElementById('fotoPreviewGrid');
+
+  document.getElementById('fotoCountText').textContent = `${listFoto.length} / 10`;
+  grid.innerHTML = listFoto.map((f, idx) => `
+    <div class="foto-thumb-card">
+      <img src="${f.previewUrl}" alt="Foto ${currentStage} ${idx + 1}">
+      <button type="button" class="btn-del-foto" onclick="hapusDraftFoto(${idx})" aria-label="Hapus foto ${idx + 1}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+
+function hapusDraftFoto(idx) {
+  const currentStage = document.getElementById('inpTahapan').value || 'Pasang Acir';
+  const listFoto = State.draftFotosByStage[currentStage] || [];
+  const removed = listFoto.splice(idx, 1)[0];
+  if (removed && removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+  renderDraftFotoGrid();
+  updateStageCardBadges();
+}
+
+// ============================================================================
+// 6. SIMPAN OPTIMISTIK KE INDEXEDDB & AUTO-SYNC BACKGROUND
+// ============================================================================
+async function handleSimpanLaporan(e) {
+  e.preventDefault();
+
+  setWaktuSekarangOtomatis();
+
+  const tahapanAktif = document.getElementById('inpTahapan').value;
+  const petak = document.getElementById('inpPetak').value;
+  const tanaman = document.getElementById('inpTanaman').value;
+  const jarak = document.getElementById('inpJarakTanam').value.trim();
+
+  const daftarTahap = ['Pasang Acir', 'Pembuatan Lubang', 'Penanaman'];
+  const tahapTerisi = daftarTahap.filter(st => (State.draftFotosByStage[st] || []).length > 0);
+  const adaTahap1 = tahapTerisi.includes('Pasang Acir');
+
+  document.getElementById('errPetak').textContent = petak ? '' : 'Pilih nomor petak terlebih dahulu.';
+  document.getElementById('errTanaman').textContent = (!adaTahap1 || tanaman) ? '' : 'Pilih nama tanaman untuk Tahap 1.';
+  document.getElementById('errJarak').textContent = (!adaTahap1 || jarak) ? '' : 'Isi jarak tanam untuk Tahap 1.';
+  document.getElementById('errFoto').textContent = tahapTerisi.length > 0
+    ? ''
+    : `Unggah minimal 1 foto pada ${tahapanAktif}.`;
+
+  if (!petak || tahapTerisi.length === 0) return;
+  if (adaTahap1 && (!tanaman || !jarak)) {
+    selectStage('Pasang Acir');
+    return;
+  }
+
+  const srcTxt = document.getElementById('gpsSourceText');
+  const kph = document.getElementById('inpKph').value;
+  const bkph = document.getElementById('inpBkph').value;
+  const rph = document.getElementById('inpRph').value;
+  const kodePetak = document.getElementById('inpKodePetak').value;
+  const jenisTanaman = document.getElementById('inpJenisTanaman').value;
+  const lat = document.getElementById('inpLat').value;
+  const lng = document.getElementById('inpLng').value;
+
+  for (const st of tahapTerisi) {
+    const fotosTahap = State.draftFotosByStage[st];
+    const idLaporan = crypto.randomUUID ? crypto.randomUUID() : ('LAP-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5));
+    const waktuSt = State.waktuByStage[st] || {
+      tanggal: document.getElementById('inpTanggal').value,
+      jam: document.getElementById('inpJam').value
+    };
+
+    const fotoKeys = [];
+    for (let i = 0; i < fotosTahap.length; i++) {
+      const fKey = `${idLaporan}_foto_${i + 1}`;
+      await LocalDB.put('foto_blobs', {
+        foto_key: fKey,
+        id_laporan: idLaporan,
+        urutan: i + 1,
+        blob: fotosTahap[i].blob,
+        uploadedUrl: null
+      });
+      fotoKeys.push(fKey);
+    }
+
+    const record = {
+      id_laporan: idLaporan,
+      tanggal: waktuSt.tanggal,
+      jam: waktuSt.jam,
+      kph: kph,
+      bkph: bkph,
+      rph: rph,
+      petak: petak,
+      kode_petak: kodePetak,
+      nama_tanaman: tanaman || '-',
+      jenis_tanaman: jenisTanaman || '-',
+      jarak_tanam: jarak || '-',
+      tahapan: st,
+      latitude: lat,
+      longitude: lng,
+      sumber_koordinat: srcTxt.dataset.source || 'GPS Satelit',
+      foto_keys: fotoKeys,
+      daftar_url_foto: [],
+      status_verifikasi: 'Menunggu Verifikasi BKPH',
+      created_by: State.profil.satker,
+      status_sync: 'siap_kirim',
+      retry_count: 0,
+      created_at: new Date().toISOString()
+    };
+
+    await LocalDB.put('antrean_laporan', record);
+  }
+
+  State.antreanLokal = await LocalDB.getAll('antrean_laporan');
+
+  resetFormLaporan();
+  updateQueueBadges();
+  updateConnectionBanner();
+  navigateSpa('antrean');
+  showToast(`${tahapTerisi.length} laporan tahapan (${tahapTerisi.join(', ')}) tersimpan di perangkat.`, 'info');
+
+  if (navigator.onLine) {
+    triggerAutoSync(false);
+  }
+}
+
+function resetFormLaporan() {
+  document.getElementById('formLaporan').reset();
+  document.getElementById('inpIdLaporan').value = '';
+  document.getElementById('formInputTitle').textContent = 'Input Kegiatan Lapangan';
+  document.getElementById('btnCancelEdit').classList.add('hidden');
+
+  Object.keys(State.draftFotosByStage).forEach(st => {
+    (State.draftFotosByStage[st] || []).forEach(f => {
+      if (f.previewUrl) URL.revokeObjectURL(f.previewUrl);
+    });
+    State.draftFotosByStage[st] = [];
+    State.waktuByStage[st] = null;
+  });
+
+  updateStageCardBadges();
+  selectStage('Pasang Acir');
+  initFormDefaults();
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function triggerAutoSync(manualTrigger) {
+  if (State.isSyncing || !navigator.onLine || !State.token) return;
+
+  const antrean = (await LocalDB.getAll('antrean_laporan'))
+    .filter(item => item.status_sync !== 'terkirim');
+
+  if (antrean.length === 0) {
+    if (manualTrigger) showToast('Semua laporan sudah tersinkron.', 'info');
+    return;
+  }
+
+  State.isSyncing = true;
+  const progWrap = document.getElementById('syncProgressWrap');
+  const progBar = document.getElementById('syncProgressBar');
+  progWrap.classList.remove('hidden');
+  progBar.style.width = '10%';
+
+  try {
+    const batchSiapSheets = [];
+
+    for (let idx = 0; idx < antrean.length; idx++) {
+      const lap = antrean[idx];
+      lap.status_sync = 'mengunggah';
+      await LocalDB.put('antrean_laporan', lap);
+      if (State.activeView === 'antrean') renderAntreanList();
+
+      const uploadedUrls = [];
+      let semuaFotoSukses = true;
+
+      for (const fKey of (lap.foto_keys || [])) {
+        const fRec = await LocalDB.get('foto_blobs', fKey);
+        if (!fRec) continue;
+
+        if (fRec.uploadedUrl) {
+          uploadedUrls.push(fRec.uploadedUrl);
+          continue;
+        }
+
+        const base64 = await blobToBase64(fRec.blob);
+        const upRes = await callBackend('uploadFoto', {
+          id_laporan: lap.id_laporan,
+          urutan: fRec.urutan,
+          base64: base64,
+          mimeType: 'image/jpeg',
+          tahun: String(lap.tanggal).slice(0, 4),
+          kph: lap.kph,
+          bkph: lap.bkph,
+          rph: lap.rph,
+          tahapan: lap.tahapan
+        });
+
+        if (upRes.sukses && upRes.data && upRes.data.url) {
+          fRec.uploadedUrl = upRes.data.url;
+          await LocalDB.put('foto_blobs', fRec);
+          uploadedUrls.push(upRes.data.url);
+        } else {
+          semuaFotoSukses = false;
+          break;
+        }
+      }
+
+      if (semuaFotoSukses) {
+        lap.daftar_url_foto = uploadedUrls;
+        batchSiapSheets.push(lap);
+      } else {
+        lap.status_sync = 'gagal';
+        lap.retry_count = (lap.retry_count || 0) + 1;
+        await LocalDB.put('antrean_laporan', lap);
+      }
+
+      const pct = Math.round(((idx + 1) / antrean.length) * 80);
+      progBar.style.width = pct + '%';
+    }
+
+    if (batchSiapSheets.length > 0) {
+      const syncRes = await callBackend('syncLaporanBatch', { laporan: batchSiapSheets });
+      if (syncRes.sukses) {
+        for (const lap of batchSiapSheets) {
+          lap.status_sync = 'terkirim';
+          await LocalDB.put('antrean_laporan', lap);
+          for (const fKey of (lap.foto_keys || [])) {
+            await LocalDB.del('foto_blobs', fKey);
+          }
+        }
+        progBar.style.width = '100%';
+        showToast(`${batchSiapSheets.length} laporan berhasil diunggah ke server.`, 'info');
+        await refreshAllData(false);
+      }
+    }
+  } catch (err) {
+    const jitter = 2000 + Math.floor(Math.random() * 4000);
+    setTimeout(() => triggerAutoSync(false), jitter);
+  } finally {
+    State.isSyncing = false;
+    State.antreanLokal = await LocalDB.getAll('antrean_laporan');
+    updateQueueBadges();
+    updateConnectionBanner();
+    if (State.activeView === 'antrean') renderAntreanList();
+    setTimeout(() => {
+      progWrap.classList.add('hidden');
+      progBar.style.width = '0%';
+    }, 600);
+  }
+}
+
+function updateQueueBadges() {
+  const count = State.antreanLokal.filter(a => a.status_sync !== 'terkirim').length;
+  ['bnavQueueCount', 'snavQueueCount'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = count;
+    el.classList.toggle('hidden', count === 0);
+  });
+}
+
+function renderAntreanList() {
+  const container = document.getElementById('antreanListContainer');
+  if (State.antreanLokal.length === 0) {
+    container.innerHTML = `<div class="card-box helper-text">Belum ada laporan di antrean perangkat.</div>`;
+    return;
+  }
+
+  const sorted = [...State.antreanLokal].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  container.innerHTML = sorted.map(item => {
+    let badgeHtml = `<span class="status-badge badge-local">${ICONS.clock} Tersimpan di perangkat</span>`;
+    if (item.status_sync === 'mengunggah') {
+      badgeHtml = `<span class="status-badge badge-wait">${ICONS.clock} Sedang mengunggah...</span>`;
+    } else if (item.status_sync === 'terkirim') {
+      badgeHtml = `<span class="status-badge badge-ok">${ICONS.check} Terkirim</span>`;
+    } else if (item.status_sync === 'gagal') {
+      badgeHtml = `<span class="status-badge badge-rev">${ICONS.alert} Menunggu ulang otomatis</span>`;
+    }
+
+    return `
+      <div class="data-card">
+        <div class="data-card-top">
+          <div class="data-card-title">${item.tahapan} — Petak ${item.petak}</div>
+          ${badgeHtml}
+        </div>
+        <div class="data-card-meta">
+          ${item.tanggal} ${item.jam} • ${item.nama_tanaman} (${item.jarak_tanam})<br>
+          ${item.rph} • ${(item.foto_keys || []).length} Foto ber-watermark
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ============================================================================
+// 7. SINKRONISASI DATA SERVER, FILTER LOKAL, GRAFIK & PETA INTERAKTIF
+// ============================================================================
+async function refreshAllData(showNotif) {
+  if (!navigator.onLine || !State.token) {
+    if (showNotif) showToast('Perangkat offline. Menampilkan data tersimpan di HP.', 'warn');
+    return;
+  }
+  try {
+    const [resMaster, resLap, resRekap] = await Promise.all([
+      callBackend('getMaster', {}),
+      callBackend('getLaporan', { page: 1, limit: 150 }),
+      callBackend('getRekap', { force: showNotif })
+    ]);
+
+    if (resMaster && resMaster.sukses) {
+      State.masterWilayah = resMaster.data.wilayah || [];
+      State.masterTanaman = resMaster.data.tanaman || [];
+      await LocalDB.put('cache_store', {
+        key: 'master_data',
+        wilayah: State.masterWilayah,
+        tanaman: State.masterTanaman
+      });
+      populateMasterDropdowns();
+    }
+
+    if (resLap && resLap.sukses) {
+      State.laporanServer = resLap.data.items || [];
+      await LocalDB.put('cache_store', {
+        key: 'laporan_server',
+        items: State.laporanServer
+      });
+    }
+
+    if (resRekap && resRekap.sukses) {
+      State.rekapServer = resRekap.data;
+      await LocalDB.put('cache_store', {
+        key: 'rekap_server',
+        rekap: State.rekapServer
+      });
+    }
+
+    if (State.activeView === 'dashboard') renderDashboardView();
+    if (State.activeView === 'riwayat') renderLaporanList();
+    if (showNotif) showToast('Data berhasil diperbarui dari server.', 'info');
+  } catch (err) {
+    if (showNotif) showToast('Mode offline aktif, menggunakan cache lokal.', 'warn');
+  }
+}
+
+function getFilteredLaporan() {
+  const kph = document.getElementById('fltKph').value;
+  const bkph = document.getElementById('fltBkph').value;
+  const rph = document.getElementById('fltRph').value;
+  const tahap = document.getElementById('fltTahap').value;
+  const status = document.getElementById('fltStatus').value;
+  const tgl = document.getElementById('fltTanggal').value;
+  const q = State.searchQuery.toLowerCase();
+
+  return State.laporanServer.filter(r => {
+    if (kph && r.kph !== kph) return false;
+    if (bkph && r.bkph !== bkph) return false;
+    if (rph && r.rph !== rph) return false;
+    if (tahap && r.tahapan !== tahap) return false;
+    if (status && r.status_verifikasi !== status) return false;
+    if (tgl && String(r.tanggal).slice(0, 10) !== tgl) return false;
+    if (q) {
+      const hay = `${r.petak} ${r.kode_petak} ${r.nama_tanaman} ${r.rph} ${r.bkph} ${r.kph}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderDashboardView() {
+  const list = getFilteredLaporan();
+  const hasFilter = document.getElementById('fltKph').value || document.getElementById('fltBkph').value ||
+                    document.getElementById('fltRph').value || document.getElementById('fltTahap').value ||
+                    document.getElementById('fltStatus').value || document.getElementById('fltTanggal').value;
+
+  let total = list.length;
+  let acir = list.filter(r => r.tahapan === 'Pasang Acir').length;
+  let lubang = list.filter(r => r.tahapan === 'Pembuatan Lubang').length;
+  let tanam = list.filter(r => r.tahapan === 'Penanaman').length;
+
+  if (!hasFilter && State.rekapServer) {
+    total = State.rekapServer.total;
+    acir = State.rekapServer.tahap['Pasang Acir'] || 0;
+    lubang = State.rekapServer.tahap['Pembuatan Lubang'] || 0;
+    tanam = State.rekapServer.tahap['Penanaman'] || 0;
+    document.getElementById('dashLastUpdated').textContent =
+      `Pembaruan terakhir: ${new Date(State.rekapServer.generatedAt).toLocaleString('id-ID')}`;
+  } else {
+    document.getElementById('dashLastUpdated').textContent = `Menampilkan ${total} laporan terfilter`;
+  }
+
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiAcir').textContent = acir;
+  document.getElementById('kpiLubang').textContent = lubang;
+  document.getElementById('kpiTanam').textContent = tanam;
+
+  renderDashboardCharts(list, !hasFilter ? State.rekapServer : null);
+  renderDashboardMap(list);
+}
+
+function renderDashboardCharts(list, rekapServer) {
+  if (typeof Chart === 'undefined') return;
+
+  const wilMap = rekapServer ? rekapServer.perWilayah : {};
+  if (!rekapServer) {
+    list.forEach(r => {
+      const key = (State.profil.role === 'DIVRE' || State.profil.role === 'ADMIN') ? r.kph :
+                  (State.profil.role === 'KPH') ? r.bkph : r.rph;
+      if (!wilMap[key]) wilMap[key] = { 'Pasang Acir': 0, 'Pembuatan Lubang': 0, 'Penanaman': 0 };
+      if (wilMap[key][r.tahapan] !== undefined) wilMap[key][r.tahapan]++;
+    });
+  }
+
+  const labelsWil = Object.keys(wilMap);
+  const ctxBar = document.getElementById('chartWilayah');
+  if (State.charts.wilayah) State.charts.wilayah.destroy();
+  State.charts.wilayah = new Chart(ctxBar, {
+    type: 'bar',
+    data: {
+      labels: labelsWil.length ? labelsWil : ['Belum ada data'],
+      datasets: [
+        { label: 'Pasang Acir', data: labelsWil.map(k => wilMap[k]['Pasang Acir'] || 0), backgroundColor: '#74C69D' },
+        { label: 'Pembuatan Lubang', data: labelsWil.map(k => wilMap[k]['Pembuatan Lubang'] || 0), backgroundColor: '#2D6A4F' },
+        { label: 'Penanaman', data: labelsWil.map(k => wilMap[k]['Penanaman'] || 0), backgroundColor: '#1B4332' }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+
+  const statusCounts = rekapServer ? rekapServer.status : {
+    'Menunggu Verifikasi BKPH': list.filter(r => r.status_verifikasi === 'Menunggu Verifikasi BKPH').length,
+    'Terverifikasi BKPH': list.filter(r => r.status_verifikasi === 'Terverifikasi BKPH').length,
+    'Terverifikasi KPH (Final)': list.filter(r => r.status_verifikasi === 'Terverifikasi KPH (Final)').length,
+    'Perlu Revisi': list.filter(r => r.status_verifikasi === 'Perlu Revisi').length
+  };
+
+  const ctxStatus = document.getElementById('chartStatus');
+  if (State.charts.status) State.charts.status.destroy();
+  State.charts.status = new Chart(ctxStatus, {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(statusCounts),
+      datasets: [{
+        data: Object.values(statusCounts),
+        backgroundColor: ['#D97706', '#2D6A4F', '#1B4332', '#B91C1C']
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+}
+
+function renderDashboardMap(list) {
+  const mapEl = document.getElementById('dashboardMapContainer');
+  const summaryEl = document.getElementById('mapPointSummary');
+  if (!mapEl || typeof L === 'undefined') return;
+
+  if (!State.mapInstance) {
+    State.mapInstance = L.map(mapEl).setView([-7.536064, 112.238402], 8);
+
+    const gmapsRoadmap = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      attribution: 'Google Maps'
+    });
+    const gmapsHybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      attribution: 'Google Satellite'
+    });
+
+    gmapsHybrid.addTo(State.mapInstance);
+    L.control.layers(
+      { 'Satelit Hutan': gmapsHybrid, 'Peta Jalan': gmapsRoadmap },
+      null,
+      { position: 'topright' }
+    ).addTo(State.mapInstance);
+
+    State.mapMarkerLayer = L.layerGroup().addTo(State.mapInstance);
+  }
+
+  State.mapMarkerLayer.clearLayers();
+
+  const warnaTahap = {
+    'Pasang Acir': '#D97706',
+    'Pembuatan Lubang': '#2563EB',
+    'Penanaman': '#15803D'
+  };
+
+  const titikValid = [];
+  list.forEach(r => {
+    const lat = parseFloat(r.latitude);
+    const lng = parseFloat(r.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+
+    titikValid.push([lat, lng]);
+    const color = warnaTahap[r.tahapan] || '#1B4332';
+
+    const pinIcon = L.divIcon({
+      className: 'custom-plant-pin',
+      html: `<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,0.45);"></div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+
+    const popupHtml = `
+      <div style="min-width:205px;font-size:13px;line-height:1.45;">
+        <div style="font-weight:800;color:#1B4332;margin-bottom:2px;">${r.tahapan} — Petak ${r.petak}</div>
+        <div style="color:#475569;margin-bottom:6px;">${r.kph} • ${r.bkph} • ${r.rph}</div>
+        <div><strong>Tanaman:</strong> ${r.nama_tanaman} (${r.jarak_tanam})</div>
+        <div><strong>Tanggal:</strong> ${String(r.tanggal).slice(0, 10)} ${r.jam || ''}</div>
+        <div><strong>Status:</strong> ${r.status_verifikasi}</div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+          <button type="button" onclick="openDetailLaporan('${r.id_laporan}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">Lihat Detail</button>
+          <a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" rel="noopener" style="color:#1B4332;font-weight:700;font-size:12px;">Google Maps</a>
+        </div>
+      </div>
+    `;
+
+    L.marker([lat, lng], { icon: pinIcon })
+      .bindPopup(popupHtml)
+      .addTo(State.mapMarkerLayer);
+  });
+
+  if (summaryEl) {
+    summaryEl.textContent = titikValid.length > 0
+      ? `Menampilkan ${titikValid.length} titik lokasi tanaman berkoordinat GPS`
+      : 'Belum ada laporan dengan koordinat GPS pada filter saat ini';
+  }
+
+  setTimeout(() => {
+    State.mapInstance.invalidateSize();
+    if (titikValid.length === 1) {
+      State.mapInstance.setView(titikValid[0], 15);
+    } else if (titikValid.length > 1) {
+      State.mapInstance.fitBounds(L.latLngBounds(titikValid), { padding: [36, 36], maxZoom: 16 });
+    }
+  }, 80);
+}
+
+// ============================================================================
+// 8. FILTER BOTTOM SHEET, DEBOUNCE SEARCH, DETAIL, VERIFIKASI & PDF
+// ============================================================================
+function populateFilterDropdowns() {
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+  const kphs = uniq(State.masterWilayah.map(w => w.kph));
+  const bkphs = uniq(State.masterWilayah.map(w => w.bkph));
+  const rphs = uniq(State.masterWilayah.map(w => w.rph));
+
+  document.getElementById('fltKph').innerHTML = '<option value="">Semua KPH</option>' + kphs.map(v => `<option value="${v}">${v}</option>`).join('');
+  document.getElementById('fltBkph').innerHTML = '<option value="">Semua BKPH</option>' + bkphs.map(v => `<option value="${v}">${v}</option>`).join('');
+  document.getElementById('fltRph').innerHTML = '<option value="">Semua RPH</option>' + rphs.map(v => `<option value="${v}">${v}</option>`).join('');
+}
+
+function openFilterSheet() {
+  document.getElementById('filterSheetBackdrop').classList.remove('hidden');
+  document.getElementById('filterSheet').classList.remove('hidden');
+}
+function closeFilterSheet() {
+  document.getElementById('filterSheetBackdrop').classList.add('hidden');
+  document.getElementById('filterSheet').classList.add('hidden');
+}
+function resetFilters() {
+  ['fltKph', 'fltBkph', 'fltRph', 'fltTahap', 'fltStatus', 'fltTanggal'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  applyLocalFilters();
+}
+function applyLocalFilters() {
+  if (State.activeView === 'dashboard') renderDashboardView();
+  if (State.activeView === 'riwayat') renderLaporanList();
+}
+
+let searchTimer = null;
+function handleSearchLaporan(val) {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    State.searchQuery = val.trim();
+    renderLaporanList();
+  }, 300);
+}
+
+function getStatusBadgeHtml(status) {
+  if (status === 'Terverifikasi KPH (Final)') {
+    return `<span class="status-badge badge-ok">${ICONS.check} Terverifikasi KPH</span>`;
+  }
+  if (status === 'Terverifikasi BKPH') {
+    return `<span class="status-badge badge-ok">${ICONS.check} Terverifikasi BKPH</span>`;
+  }
+  if (status === 'Perlu Revisi') {
+    return `<span class="status-badge badge-rev">${ICONS.alert} Perlu Revisi</span>`;
+  }
+  return `<span class="status-badge badge-wait">${ICONS.clock} Menunggu BKPH</span>`;
+}
+
+function renderLaporanList() {
+  const container = document.getElementById('laporanListContainer');
+  const rows = getFilteredLaporan();
+
+  if (rows.length === 0) {
+    container.innerHTML = `<div class="card-box helper-text">Tidak ditemukan laporan sesuai filter saat ini.</div>`;
+    return;
+  }
+
+  container.innerHTML = `<div class="card-list">` + rows.map(r => `
+    <div class="data-card">
+      <div class="data-card-top">
+        <div>
+          <div class="data-card-title">${r.tahapan} — Petak ${r.petak} (${r.kode_petak})</div>
+          <div class="helper-text">${r.kph} • ${r.bkph} • ${r.rph}</div>
+        </div>
+        ${getStatusBadgeHtml(r.status_verifikasi)}
+      </div>
+      <div class="data-card-meta">
+        Tanaman: <strong>${r.nama_tanaman}</strong> (${r.jarak_tanam}) • Tanggal: ${String(r.tanggal).slice(0, 10)} ${r.jam}
+      </div>
+      <div class="data-card-actions">
+        <button type="button" class="btn-outline-sm" onclick="openDetailLaporan('${r.id_laporan}')">Detail &amp; Verifikasi</button>
+        <button type="button" class="btn-outline-sm" onclick="cetakPdfLaporan('${r.id_laporan}')" ${!navigator.onLine ? 'disabled' : ''}>Cetak PDF</button>
+      </div>
+    </div>
+  `).join('') + `</div>`;
+}
+
+function openDetailLaporan(idLaporan) {
+  const r = State.laporanServer.find(item => item.id_laporan === idLaporan);
+  if (!r) return;
+
+  const role = State.profil.role;
+  const fotos = Array.isArray(r.daftar_url_foto) ? r.daftar_url_foto : [];
+  const gmapsUrl = (r.latitude && r.longitude) ? `https://maps.google.com/?q=${r.latitude},${r.longitude}` : '';
+
+  const fotoGridHtml = fotos.length
+    ? `<div class="foto-grid">${fotos.map((u, i) => `
+        <a href="${u}" target="_blank" rel="noopener" class="foto-thumb-card">
+          <img src="${u}" alt="Foto ${i + 1}" loading="lazy">
+        </a>`).join('')}</div>`
+    : `<p class="helper-text">Tidak ada lampiran foto.</p>`;
+
+  let verifBoxHtml = '';
+  if (['BKPH', 'KPH', 'DIVRE', 'ADMIN'].includes(role)) {
+    verifBoxHtml = `
+      <div class="card-box" style="margin-top:14px;background:#F8FAFC;">
+        <label for="verifCatatan" class="form-label">Catatan Verifikator (${State.profil.satker})</label>
+        <input type="text" id="verifCatatan" class="form-input" placeholder="Opsional jika disetujui, wajib jika perlu revisi">
+        <div class="data-card-actions" style="margin-top:10px;">
+          ${(role === 'BKPH' || role === 'ADMIN') ? `
+            <button type="button" class="btn-primary" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Terverifikasi BKPH')">Setujui (Tahap 1 BKPH)</button>
+          ` : ''}
+          ${(role === 'KPH' || role === 'DIVRE' || role === 'ADMIN') ? `
+            <button type="button" class="btn-primary" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Terverifikasi KPH (Final)')">Setujui Final (KPH)</button>
+          ` : ''}
+          <button type="button" class="btn-danger" onclick="submitVerifikasiOptimistic('${r.id_laporan}', 'Perlu Revisi')">Minta Revisi</button>
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById('detailModalBody').innerHTML = `
+    <div class="detail-row"><span>Tahapan</span><strong>${r.tahapan}</strong></div>
+    <div class="detail-row"><span>Status</span>${getStatusBadgeHtml(r.status_verifikasi)}</div>
+    <div class="detail-row"><span>Wilayah</span><strong>${r.kph} / ${r.bkph} / ${r.rph}</strong></div>
+    <div class="detail-row"><span>Petak</span><strong>${r.petak} (${r.kode_petak})</strong></div>
+    <div class="detail-row"><span>Tanaman</span><strong>${r.nama_tanaman} (${r.jenis_tanaman})</strong></div>
+    <div class="detail-row"><span>Jarak Tanam</span><strong>${r.jarak_tanam}</strong></div>
+    <div class="detail-row"><span>Waktu</span><strong>${String(r.tanggal).slice(0, 10)} ${r.jam}</strong></div>
+    <div class="detail-row"><span>Koordinat</span><strong>${r.latitude || '-'}, ${r.longitude || '-'}</strong></div>
+    ${gmapsUrl ? `<div style="margin:8px 0;"><a href="${gmapsUrl}" target="_blank" rel="noopener">Buka Lokasi di Google Maps</a></div>` : ''}
+    ${r.catatan_verifikator ? `<div class="detail-row"><span>Catatan</span><strong>${r.catatan_verifikator}</strong></div>` : ''}
+    <h4 class="form-label" style="margin-top:12px;">Foto Dokumentasi (${fotos.length})</h4>
+    ${fotoGridHtml}
+    ${verifBoxHtml}
+  `;
+
+  document.getElementById('detailModalFooter').innerHTML = `
+    <button type="button" class="btn-outline" onclick="closeDetailModal()">Tutup</button>
+    <button type="button" class="btn-primary" onclick="cetakPdfLaporan('${r.id_laporan}')" ${!navigator.onLine ? 'disabled' : ''}>Cetak / Unduh PDF</button>
+  `;
+
+  document.getElementById('detailModalBackdrop').classList.remove('hidden');
+  document.getElementById('detailModal').classList.remove('hidden');
+}
+
+function closeDetailModal() {
+  document.getElementById('detailModalBackdrop').classList.add('hidden');
+  document.getElementById('detailModal').classList.add('hidden');
+}
+
+async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
+  const catatan = (document.getElementById('verifCatatan')?.value || '').trim();
+  if (statusBaru === 'Perlu Revisi' && !catatan) {
+    showToast('Isi catatan alasan revisi terlebih dahulu.', 'warn');
+    return;
+  }
+  if (!navigator.onLine) {
+    showToast('Verifikasi memerlukan koneksi internet.', 'error');
+    return;
+  }
+
+  const idx = State.laporanServer.findIndex(r => r.id_laporan === idLaporan);
+  if (idx === -1) return;
+
+  const snapshot = { ...State.laporanServer[idx] };
+  const clientUpdatedAt = snapshot.updated_at;
+
+  State.laporanServer[idx].status_verifikasi = statusBaru;
+  State.laporanServer[idx].catatan_verifikator = `[${State.profil.satker}] ${catatan}`.trim();
+  closeDetailModal();
+  if (State.activeView === 'dashboard') renderDashboardView();
+  if (State.activeView === 'riwayat') renderLaporanList();
+  showToast(`Status diubah menjadi ${statusBaru}`, 'info');
+
+  try {
+    const res = await callBackend('updateVerifikasiBatch', {
+      updates: [{
+        id_laporan: idLaporan,
+        status_verifikasi: statusBaru,
+        catatan: catatan,
+        client_updated_at: clientUpdatedAt
+      }]
+    });
+
+    if (!res || !res.sukses) {
+      State.laporanServer[idx] = snapshot;
+      if (State.activeView === 'dashboard') renderDashboardView();
+      if (State.activeView === 'riwayat') renderLaporanList();
+      showToast((res && res.pesan) || 'Verifikasi dibatalkan.', 'error');
+      await refreshAllData(false);
+    } else {
+      State.laporanServer[idx].updated_at = res.data.updatedAt;
+      await LocalDB.put('cache_store', { key: 'laporan_server', items: State.laporanServer });
+    }
+  } catch (err) {
+    State.laporanServer[idx] = snapshot;
+    if (State.activeView === 'dashboard') renderDashboardView();
+    if (State.activeView === 'riwayat') renderLaporanList();
+    showToast('Gagal menyimpan verifikasi: ' + err.message, 'error');
+  }
+}
+
+async function cetakPdfLaporan(idLaporan) {
+  if (!navigator.onLine) {
+    showToast('Cetak PDF hanya aktif saat perangkat online.', 'warn');
+    return;
+  }
+  showToast('Menyiapkan dokumen PDF resmi...', 'info');
+  try {
+    const res = await callBackend('buatPdf', { id_laporan: idLaporan });
+    if (res && res.sukses && res.data && res.data.url_pdf) {
+      window.open(res.data.url_pdf, '_blank', 'noopener');
+    } else {
+      showToast((res && res.pesan) || 'Gagal membuat PDF.', 'error');
+    }
+  } catch (err) {
+    showToast('Error PDF: ' + err.message, 'error');
+  }
+}
+
+// ============================================================================
+// 9. MANAJEMEN DATA MASTER (ADMINISTRATOR — TABEL & DROPDOWN HIERARKI)
+// ============================================================================
+function getStrukturWilayahPermanen() {
+  const sumber = (State.adminCache.wilayah && State.adminCache.wilayah.length)
+    ? State.adminCache.wilayah
+    : State.masterWilayah;
+
+  const mapKph = {};
+  sumber.forEach(w => {
+    if (!w.kph) return;
+    if (!mapKph[w.kph]) mapKph[w.kph] = {};
+    if (w.bkph) {
+      if (!mapKph[w.kph][w.bkph]) mapKph[w.kph][w.bkph] = new Set();
+      if (w.rph) mapKph[w.kph][w.bkph].add(w.rph);
+    }
+  });
+  return mapKph;
+}
+
+function onMasterWilayahSelectChange(level) {
+  const form = document.getElementById('formMasterCrud');
+  if (!form) return;
+  const selKph = form.querySelector('select[name="kph"]');
+  const selBkph = form.querySelector('select[name="bkph"]');
+  const selRph = form.querySelector('select[name="rph"]');
+  if (!selKph || !selBkph || !selRph) return;
+
+  const hierarki = getStrukturWilayahPermanen();
+  const kphVal = selKph.value;
+
+  if (level === 'kph') {
+    const bkphList = kphVal && hierarki[kphVal] ? Object.keys(hierarki[kphVal]) : [];
+    selBkph.innerHTML = '<option value="">-- Pilih BKPH --</option>' +
+      bkphList.map(b => `<option value="${b}">${b}</option>`).join('');
+    selRph.innerHTML = '<option value="">-- Pilih RPH --</option>';
+  } else if (level === 'bkph') {
+    const bkphVal = selBkph.value;
+    const rphSet = (kphVal && bkphVal && hierarki[kphVal] && hierarki[kphVal][bkphVal])
+      ? Array.from(hierarki[kphVal][bkphVal])
+      : [];
+    selRph.innerHTML = '<option value="">-- Pilih RPH --</option>' +
+      rphSet.map(r => `<option value="${r}">${r}</option>`).join('');
+  }
+}
+
+function syncUserRoleWilayahFields(triggerSource, preset = {}) {
+  const form = document.getElementById('formMasterCrud');
+  if (!form) return;
+
+  const selRole = form.querySelector('select[name="role"]');
+  const selKph = form.querySelector('select[name="kph"]');
+  const selBkph = form.querySelector('select[name="bkph"]');
+  const selRph = form.querySelector('select[name="rph"]');
+  if (!selRole || !selKph || !selBkph || !selRph) return;
+
+  const role = selRole.value;
+  const hierarki = getStrukturWilayahPermanen();
+  const kphList = Object.keys(hierarki);
+
+  if (role === 'ADMIN' || role === 'DIVRE') {
+    selKph.innerHTML = '<option value="ALL">ALL</option>';
+    selBkph.innerHTML = '<option value="ALL">ALL</option>';
+    selRph.innerHTML = '<option value="ALL">ALL</option>';
+    return;
+  }
+
+  const curKph = preset.kph !== undefined ? preset.kph : (triggerSource === 'role' ? '' : selKph.value);
+  selKph.innerHTML = '<option value="">-- Pilih KPH --</option>' +
+    kphList.map(k => `<option value="${k}" ${k === curKph ? 'selected' : ''}>${k}</option>`).join('');
+
+  if (role === 'KPH') {
+    selBkph.innerHTML = '<option value="ALL">ALL</option>';
+    selRph.innerHTML = '<option value="ALL">ALL</option>';
+    return;
+  }
+
+  const chosenKph = selKph.value;
+  const bkphList = (chosenKph && hierarki[chosenKph]) ? Object.keys(hierarki[chosenKph]) : [];
+  const curBkph = preset.bkph !== undefined ? preset.bkph : ((triggerSource === 'role' || triggerSource === 'kph') ? '' : selBkph.value);
+  selBkph.innerHTML = '<option value="">-- Pilih BKPH --</option>' +
+    bkphList.map(b => `<option value="${b}" ${b === curBkph ? 'selected' : ''}>${b}</option>`).join('');
+
+  if (role === 'BKPH') {
+    selRph.innerHTML = '<option value="ALL">ALL</option>';
+    return;
+  }
+
+  const chosenBkph = selBkph.value;
+  const rphList = (chosenKph && chosenBkph && hierarki[chosenKph] && hierarki[chosenKph][chosenBkph])
+    ? Array.from(hierarki[chosenKph][chosenBkph])
+    : [];
+  const curRph = preset.rph !== undefined ? preset.rph : ((triggerSource !== 'init') ? '' : selRph.value);
+  selRph.innerHTML = '<option value="">-- Pilih RPH --</option>' +
+    rphList.map(r => `<option value="${r}" ${r === curRph ? 'selected' : ''}>${r}</option>`).join('');
+}
+
+function switchMasterTab(tipe) {
+  State.activeMasterTab = tipe;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tipe));
+  const titles = { users: 'Daftar Akun Satker', wilayah: 'Daftar Wilayah & Petak', tanaman: 'Daftar Master Tanaman' };
+  document.getElementById('masterSubTitle').textContent = titles[tipe];
+  loadAdminMasterTab(tipe);
+}
+
+async function loadAdminMasterTab(tipe) {
+  const container = document.getElementById('masterTableContainer');
+  container.innerHTML = '<div class="skeleton-card"></div>';
+  try {
+    const res = await callBackend('getAdminData', { tipe });
+    if (!res) {
+      if (tipe === 'wilayah' && State.masterWilayah.length > 0) {
+        State.adminCache.wilayah = State.masterWilayah;
+        renderMasterTable('wilayah');
+        return;
+      }
+      container.innerHTML = '<div class="helper-text">Respons server kosong (cek format kolom tanggal di Google Sheets).</div>';
+      return;
+    }
+    if (!res.sukses) {
+      container.innerHTML = `<div class="helper-text">${res.pesan}</div>`;
+      return;
+    }
+    State.adminCache[tipe] = res.data || [];
+    renderMasterTable(tipe);
+  } catch (err) {
+    container.innerHTML = `<div class="helper-text">Gagal memuat: ${err.message}</div>`;
+  }
+}
+
+function renderMasterTable(tipe) {
+  const container = document.getElementById('masterTableContainer');
+  const list = State.adminCache[tipe] || [];
+  if (list.length === 0) {
+    container.innerHTML = '<div class="helper-text">Belum ada data.</div>';
+    return;
+  }
+
+  let theadHtml = '';
+  let tbodyHtml = '';
+
+  if (tipe === 'users') {
+    theadHtml = `
+      <tr>
+        <th>No</th>
+        <th>Username Satker</th>
+        <th>Peran</th>
+        <th>KPH</th>
+        <th>BKPH</th>
+        <th>RPH</th>
+        <th>Status</th>
+        <th>Aksi</th>
+      </tr>
+    `;
+    tbodyHtml = list.map((item, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><strong>${item.username || '-'}</strong></td>
+        <td><span class="role-pill">${item.role || '-'}</span></td>
+        <td>${item.kph || '-'}</td>
+        <td>${item.bkph || '-'}</td>
+        <td>${item.rph || '-'}</td>
+        <td><span class="status-badge badge-ok">${item.status_aktif || 'AKTIF'}</span></td>
+        <td>
+          <div class="table-action-cell">
+            <button type="button" class="btn-outline-sm" onclick="openMasterModal(${idx})">Ubah</button>
+            <button type="button" class="btn-danger" style="min-height:44px;padding:6px 12px;font-size:13px;" onclick="deleteMasterItem(${idx})">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  } else if (tipe === 'wilayah') {
+    theadHtml = `
+      <tr>
+        <th>No</th>
+        <th>KPH</th>
+        <th>BKPH</th>
+        <th>RPH</th>
+        <th>Nomor Petak</th>
+        <th>Kode Petak</th>
+        <th>Luas (Ha)</th>
+        <th>Aksi</th>
+      </tr>
+    `;
+    tbodyHtml = list.map((item, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>${item.kph || '-'}</td>
+        <td>${item.bkph || '-'}</td>
+        <td>${item.rph || '-'}</td>
+        <td><strong>${item.nomor_petak || '-'}</strong></td>
+        <td>${item.kode_petak || '-'}</td>
+        <td>${item.luas_ha !== '' && item.luas_ha !== undefined ? item.luas_ha : '-'}</td>
+        <td>
+          <div class="table-action-cell">
+            <button type="button" class="btn-outline-sm" onclick="openMasterModal(${idx})">Ubah</button>
+            <button type="button" class="btn-danger" style="min-height:44px;padding:6px 12px;font-size:13px;" onclick="deleteMasterItem(${idx})">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    theadHtml = `
+      <tr>
+        <th>No</th>
+        <th>ID Tanaman</th>
+        <th>Nama Tanaman</th>
+        <th>Jenis Tanaman</th>
+        <th>Standar Jarak Tanam</th>
+        <th>Aksi</th>
+      </tr>
+    `;
+    tbodyHtml = list.map((item, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>${item.id_tanaman || '-'}</td>
+        <td><strong>${item.nama_tanaman || '-'}</strong></td>
+        <td>${item.jenis_tanaman || '-'}</td>
+        <td>${item.standar_jarak_tanam || '-'}</td>
+        <td>
+          <div class="table-action-cell">
+            <button type="button" class="btn-outline-sm" onclick="openMasterModal(${idx})">Ubah</button>
+            <button type="button" class="btn-danger" style="min-height:44px;padding:6px 12px;font-size:13px;" onclick="deleteMasterItem(${idx})">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  container.innerHTML = `
+    <div class="master-table-wrap">
+      <table class="master-table">
+        <thead>${theadHtml}</thead>
+        <tbody>${tbodyHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function openMasterModal(editIdx = null) {
+  const tipe = State.activeMasterTab;
+  const item = editIdx !== null ? State.adminCache[tipe][editIdx] : {};
+  const form = document.getElementById('formMasterCrud');
+
+  if (tipe === 'users') {
+    const defaultRole = item.role || 'RPH';
+    form.innerHTML = `
+      <input type="hidden" name="user_id" value="${item.user_id || ''}">
+      <div class="form-group"><label class="form-label">Username Satker</label><input name="username" class="form-input" value="${item.username || ''}" required></div>
+      <div class="form-group"><label class="form-label">Kata Sandi ${item.user_id ? '(Kosongkan jika tetap)' : ''}</label><input type="password" name="password" class="form-input" ${item.user_id ? '' : 'required'}></div>
+      <div class="form-group"><label class="form-label">Peran (Role)</label>
+        <select name="role" class="form-input" onchange="syncUserRoleWilayahFields('role')">
+          ${['RPH', 'BKPH', 'KPH', 'DIVRE', 'ADMIN'].map(r => `<option value="${r}" ${defaultRole === r ? 'selected' : ''}>${r}</option>`).join('')}
+        </select>
+      </div>
+      <div class="grid-3">
+        <div class="form-group">
+          <label class="form-label">KPH</label>
+          <select name="kph" class="form-input" onchange="syncUserRoleWilayahFields('kph')" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">BKPH</label>
+          <select name="bkph" class="form-input" onchange="syncUserRoleWilayahFields('bkph')" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">RPH</label>
+          <select name="rph" class="form-input" required></select>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary btn-full">Simpan Akun Satker</button>
+    `;
+
+    syncUserRoleWilayahFields('init', {
+      kph: item.kph || '',
+      bkph: item.bkph || '',
+      rph: item.rph || ''
+    });
+  } else if (tipe === 'wilayah') {
+    const hierarki = getStrukturWilayahPermanen();
+    const kphList = Object.keys(hierarki);
+    const selKph = item.kph || '';
+    const bkphList = selKph && hierarki[selKph] ? Object.keys(hierarki[selKph]) : [];
+    const selBkph = item.bkph || '';
+    const rphList = (selKph && selBkph && hierarki[selKph] && hierarki[selKph][selBkph])
+      ? Array.from(hierarki[selKph][selBkph])
+      : [];
+    const selRph = item.rph || '';
+
+    form.innerHTML = `
+      <input type="hidden" name="id_wilayah" value="${item.id_wilayah || ''}">
+      <div class="grid-3">
+        <div class="form-group">
+          <label class="form-label">KPH</label>
+          <select name="kph" class="form-input" onchange="onMasterWilayahSelectChange('kph')" required>
+            <option value="">-- Pilih KPH --</option>
+            ${kphList.map(k => `<option value="${k}" ${k === selKph ? 'selected' : ''}>${k}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">BKPH</label>
+          <select name="bkph" class="form-input" onchange="onMasterWilayahSelectChange('bkph')" required>
+            <option value="">-- Pilih BKPH --</option>
+            ${bkphList.map(b => `<option value="${b}" ${b === selBkph ? 'selected' : ''}>${b}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">RPH</label>
+          <select name="rph" class="form-input" required>
+            <option value="">-- Pilih RPH --</option>
+            ${rphList.map(r => `<option value="${r}" ${r === selRph ? 'selected' : ''}>${r}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="form-group"><label class="form-label">Nomor Petak</label><input name="nomor_petak" class="form-input" value="${item.nomor_petak || ''}" required></div>
+        <div class="form-group"><label class="form-label">Kode Petak</label><input name="kode_petak" class="form-input" value="${item.kode_petak || ''}" required></div>
+        <div class="form-group"><label class="form-label">Luas (Ha)</label><input type="number" step="0.01" name="luas_ha" class="form-input" value="${item.luas_ha || ''}"></div>
+      </div>
+      <button type="submit" class="btn-primary btn-full">Simpan Wilayah Petak</button>
+    `;
+  } else {
+    form.innerHTML = `
+      <input type="hidden" name="id_tanaman" value="${item.id_tanaman || ''}">
+      <div class="form-group"><label class="form-label">Nama Tanaman</label><input name="nama_tanaman" class="form-input" value="${item.nama_tanaman || ''}" required></div>
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label">Jenis Tanaman</label><input name="jenis_tanaman" class="form-input" value="${item.jenis_tanaman || 'Kayu-kayuan'}" required></div>
+        <div class="form-group"><label class="form-label">Standar Jarak Tanam</label><input name="standar_jarak_tanam" class="form-input" value="${item.standar_jarak_tanam || '3x2 m'}" required></div>
+      </div>
+      <button type="submit" class="btn-primary btn-full">Simpan Tanaman</button>
+    `;
+  }
+
+  document.getElementById('masterModalBackdrop').classList.remove('hidden');
+  document.getElementById('masterModal').classList.remove('hidden');
+}
+
+function closeMasterModal() {
+  document.getElementById('masterModalBackdrop').classList.add('hidden');
+  document.getElementById('masterModal').classList.add('hidden');
+}
+
+async function handleSaveMaster(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const item = Object.fromEntries(fd.entries());
+  closeMasterModal();
+  showToast('Menyimpan data master...', 'info');
+  const res = await callBackend('saveMasterBatch', { tipe: State.activeMasterTab, aksiItem: 'upsert', item });
+  if (res && res.sukses) {
+    showToast(res.pesan, 'info');
+    loadAdminMasterTab(State.activeMasterTab);
+  } else {
+    showToast((res && res.pesan) || 'Gagal menyimpan data master.', 'error');
+  }
+}
+
+async function deleteMasterItem(idx) {
+  const tipe = State.activeMasterTab;
+  const item = State.adminCache[tipe][idx];
+  const res = await callBackend('saveMasterBatch', { tipe, aksiItem: 'delete', item });
+  if (res && res.sukses) {
+    showToast('Data dihapus.', 'info');
+    loadAdminMasterTab(tipe);
+  } else {
+    showToast((res && res.pesan) || 'Gagal menghapus data.', 'error');
+  }
+}
+
+// ── TOAST HELPER ────────────────────────────────────────────────────────────
+function showToast(msg, type = 'info') {
+  const box = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast-item ${type}`;
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+// ── PENDAFTARAN SERVICE WORKER OFFLINE (GITHUB PAGES / PWA) ─────────────────
+if ('serviceWorker' in navigator && location.hostname !== 'script.google.com' && !location.hostname.endsWith('googleusercontent.com')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+  </script>
+</body>
+</html>
