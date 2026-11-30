@@ -360,10 +360,12 @@ body {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   position: relative;
   cursor: pointer;
+  padding: 0 2px;
+  text-align: center;
 }
 .bnav-item.active {
   color: var(--primary);
@@ -634,7 +636,7 @@ body {
 .badge-rev { background: #FEE2E2; color: #991B1B; }
 .badge-local { background: #E0F2FE; color: #075985; }
 
-/* ── TABEL DATA MASTER & PEMANTAUAN PEKERJAAN RPH ────────────────────────── */
+/* ── TABEL DATA MASTER & PEMANTAUAN PEKERJAAN ────────────────────────────── */
 .tab-bar { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; }
 .tab-btn {
   min-height: 44px;
@@ -1175,7 +1177,7 @@ body {
       </section>
 
       <!-- ─────────────────────────────────────────────────────────────────── -->
-      <!-- SPA SECTION C: DASHBOARD GRAFIK, PROGRES, PETA & TABEL RPH          -->
+      <!-- SPA SECTION C: DASHBOARD GRAFIK, PROGRES & PETA LOKASI              -->
       <!-- ─────────────────────────────────────────────────────────────────── -->
       <section id="sec-dashboard" class="spa-view">
         <div class="section-header-row">
@@ -1239,15 +1241,27 @@ body {
           </div>
           <div id="dashboardMapContainer" class="dashboard-map-box"></div>
         </div>
+      </section>
 
-        <!-- TABEL PEMANTAUAN PEKERJAAN RPH (UNTUK BKPH, KPH, DIVRE, ADMIN) -->
-        <div id="rphProgressCard" class="card-box hidden">
-          <div class="section-header-row" style="margin-bottom:10px;">
-            <div>
-              <h3 class="chart-title" style="margin-bottom:2px;">Pemantauan Pekerjaan RPH (Urut Wilayah &amp; Petak)</h3>
-              <p class="helper-text">Data langsung tampil begitu diinput RPH dan tetap dapat divalidasi kebenarannya.</p>
-            </div>
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <!-- SPA SECTION G: TAB PEMANTAUAN PEKERJAAN (URUT WILAYAH & PETAK)       -->
+      <!-- ─────────────────────────────────────────────────────────────────── -->
+      <section id="sec-pemantauan" class="spa-view">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">Pemantauan Pekerjaan</h2>
+            <p class="helper-text">Progres seluruh RPH berurutan per KPH, BKPH, RPH, dan Petak. Data langsung tampil saat diinput dan dapat divalidasi.</p>
           </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn-outline-sm" onclick="openFilterSheet()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span>Filter</span>
+            </button>
+            <button type="button" class="btn-outline-sm" onclick="refreshAllData(true)">Muat Ulang</button>
+          </div>
+        </div>
+
+        <div class="card-box">
           <div id="rphProgressTableContainer"></div>
         </div>
       </section>
@@ -1417,6 +1431,26 @@ body {
     <form id="formMasterCrud" onsubmit="handleSaveMaster(event)"></form>
   </div>
 
+  <!-- ===================================================================== -->
+  <!-- MODAL KONFIRMASI HAPUS DATA / HAPUS AKUN                              -->
+  <!-- ===================================================================== -->
+  <div id="confirmDeleteBackdrop" class="sheet-backdrop hidden" onclick="closeConfirmDeleteModal()"></div>
+  <div id="confirmDeleteModal" class="modal-dialog hidden" style="max-width:440px;" role="dialog" aria-modal="true" aria-label="Konfirmasi Hapus">
+    <div class="modal-header">
+      <h3 id="confirmDeleteTitle" style="color:var(--danger);">Konfirmasi Hapus</h3>
+      <button type="button" class="btn-icon-close" onclick="closeConfirmDeleteModal()" aria-label="Tutup">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="confirmDeleteMessage" style="font-size:15px;color:var(--text-main);line-height:1.6;margin-bottom:14px;">
+      Apakah Anda yakin ingin menghapus data ini?
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-outline" onclick="closeConfirmDeleteModal()">Tidak, Batal</button>
+      <button type="button" id="btnConfirmDeleteExecute" class="btn-danger" onclick="executeConfirmedDelete()">Ya, Hapus</button>
+    </div>
+  </div>
+
   <script>
 /**
  * ============================================================================
@@ -1450,6 +1484,7 @@ const State = {
   activeView: 'dashboard',
   activeMasterTab: 'users',
   adminCache: { users: [], wilayah: [], tanaman: [] },
+  pendingDelete: null,
   charts: { wilayah: null, status: null },
   mapInstance: null,
   mapMarkerLayer: null,
@@ -1461,6 +1496,7 @@ const ICONS = {
   plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
   queue: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
   chart: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  table: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>',
   list: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
   db: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
   user: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
@@ -1721,24 +1757,26 @@ function renderRoleNavigation(role) {
     ],
     BKPH: [
       { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'pemantauan', label: 'Pemantauan Pekerjaan', icon: ICONS.table },
       { id: 'riwayat', label: 'Verifikasi', icon: ICONS.list },
       { id: 'input', label: 'Input', icon: ICONS.plus },
-      { id: 'antrean', label: 'Antrean', icon: ICONS.queue, badge: true },
       { id: 'profil', label: 'Profil', icon: ICONS.user }
     ],
     KPH: [
       { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'pemantauan', label: 'Pemantauan Pekerjaan', icon: ICONS.table },
       { id: 'riwayat', label: 'Verifikasi', icon: ICONS.list },
       { id: 'input', label: 'Input', icon: ICONS.plus },
-      { id: 'antrean', label: 'Antrean', icon: ICONS.queue, badge: true },
       { id: 'profil', label: 'Profil', icon: ICONS.user }
     ],
     DIVRE: [
       { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'pemantauan', label: 'Pemantauan Pekerjaan', icon: ICONS.table },
       { id: 'profil', label: 'Profil', icon: ICONS.user }
     ],
     ADMIN: [
       { id: 'dashboard', label: 'Dashboard', icon: ICONS.chart },
+      { id: 'pemantauan', label: 'Pemantauan Pekerjaan', icon: ICONS.table },
       { id: 'riwayat', label: 'Semua Laporan', icon: ICONS.list },
       { id: 'master', label: 'Data Master', icon: ICONS.db },
       { id: 'input', label: 'Input', icon: ICONS.plus },
@@ -1769,7 +1807,7 @@ function renderRoleNavigation(role) {
 }
 
 function navigateSpa(viewId) {
-  if (State.profil && State.profil.role === 'DIVRE' && viewId !== 'dashboard' && viewId !== 'profil') {
+  if (State.profil && State.profil.role === 'DIVRE' && !['dashboard', 'pemantauan', 'profil'].includes(viewId)) {
     viewId = 'dashboard';
   }
   State.activeView = viewId;
@@ -1787,6 +1825,8 @@ function navigateSpa(viewId) {
     renderAntreanList();
   } else if (viewId === 'dashboard') {
     renderDashboardView();
+  } else if (viewId === 'pemantauan') {
+    renderPemantauanView();
   } else if (viewId === 'riwayat') {
     renderLaporanList();
   } else if (viewId === 'master') {
@@ -2548,34 +2588,46 @@ function normalizeUnitName(val) {
   return String(val || '').trim().toUpperCase();
 }
 
+function stripUnitPrefix(val, prefix) {
+  const norm = normalizeUnitName(val);
+  const pfx = prefix.toUpperCase() + ' ';
+  return norm.startsWith(pfx) ? norm.slice(pfx.length).trim() : norm;
+}
+
+function isSameUnit(a, b, prefix) {
+  const ua = normalizeUnitName(a);
+  const ub = normalizeUnitName(b);
+  if (!ua || !ub) return false;
+  if (ua === 'ALL' || ub === 'ALL') return true;
+  return ua === ub || stripUnitPrefix(ua, prefix) === stripUnitPrefix(ub, prefix);
+}
+
 function isLaporanDalamLingkupSatker(r) {
   const p = State.profil;
   if (!p) return false;
   const role = normalizeUnitName(p.role);
   if (role === 'DIVRE' || role === 'ADMIN') return true;
 
-  const userKph = normalizeUnitName(p.kph);
-  const userBkph = normalizeUnitName(p.bkph);
-  const userRph = normalizeUnitName(p.rph);
-
   if (role === 'KPH') {
-    return userKph === 'ALL' || normalizeUnitName(r.kph) === userKph;
+    return isSameUnit(r.kph, p.kph, 'KPH');
   }
   if (role === 'BKPH') {
-    return (userKph === 'ALL' || normalizeUnitName(r.kph) === userKph) &&
-           (userBkph === 'ALL' || normalizeUnitName(r.bkph) === userBkph);
+    return isSameUnit(r.kph, p.kph, 'KPH') && isSameUnit(r.bkph, p.bkph, 'BKPH');
   }
   if (role === 'RPH') {
-    return (userKph === 'ALL' || normalizeUnitName(r.kph) === userKph) &&
-           (userBkph === 'ALL' || normalizeUnitName(r.bkph) === userBkph) &&
-           (userRph === 'ALL' || normalizeUnitName(r.rph) === userRph);
+    // RPH melihat seluruh laporan RPH-nya sendiri termasuk yang baru diinput & belum diverifikasi
+    const createdByMatch = normalizeUnitName(r.created_by) === normalizeUnitName(p.satker);
+    const wilayahMatch = isSameUnit(r.kph, p.kph, 'KPH') &&
+                         isSameUnit(r.bkph, p.bkph, 'BKPH') &&
+                         isSameUnit(r.rph, p.rph, 'RPH');
+    return createdByMatch || wilayahMatch;
   }
   return false;
 }
 
 function getScopedLaporan() {
-  // Seluruh data yang sudah diinput RPH langsung dapat dipantau (tanpa menunggu approved BKPH)
-  // tetap dibatasi sesuai hierarki RPH -> BKPH -> KPH, serta full untuk DIVRE & ADMIN.
+  // Menggabungkan data server & antrean lokal agar RPH dan semua tingkatan
+  // langsung dapat memantau titik peta & pekerjaan tanpa menunggu verifikasi BKPH
   const gabungan = [...State.laporanServer];
   const idsServer = new Set(gabungan.map(item => item.id_laporan));
 
@@ -2628,6 +2680,7 @@ async function refreshAllData(showNotif) {
     }
 
     if (State.activeView === 'dashboard') renderDashboardView();
+    if (State.activeView === 'pemantauan') renderPemantauanView();
     if (State.activeView === 'riwayat') renderLaporanList();
     if (showNotif) showToast('Data berhasil diperbarui dari server.', 'info');
   } catch (err) {
@@ -2684,6 +2737,10 @@ function renderDashboardView() {
 
   renderDashboardCharts(list);
   renderDashboardMap(list);
+}
+
+function renderPemantauanView() {
+  const list = getFilteredLaporan();
   renderRphProgressTable(list);
 }
 
@@ -2782,8 +2839,8 @@ function renderDashboardMap(list) {
 
   const titikValid = [];
   list.forEach(r => {
-    const lat = parseFloat(r.latitude);
-    const lng = parseFloat(r.longitude);
+    const lat = parseFloat(String(r.latitude || '').replace(',', '.'));
+    const lng = parseFloat(String(r.longitude || '').replace(',', '.'));
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
 
     titikValid.push([lat, lng]);
@@ -2802,9 +2859,9 @@ function renderDashboardMap(list) {
         <div style="color:#475569;margin-bottom:6px;">${r.kph} • ${r.bkph} • ${r.rph}</div>
         <div><strong>Tanaman:</strong> ${r.nama_tanaman} (${r.jarak_tanam})</div>
         <div><strong>Tanggal:</strong> ${String(r.tanggal).slice(0, 10)} ${r.jam || ''}</div>
-        <div><strong>Validasi:</strong> ${r.status_verifikasi}</div>
+        <div><strong>Status:</strong> ${r.status_verifikasi || 'Menunggu Verifikasi BKPH'}</div>
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
-          <button type="button" onclick="openDetailLaporan('${r.id_laporan}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">Detail &amp; Validasi</button>
+          <button type="button" onclick="openDetailLaporan('${r.id_laporan}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">Lihat Detail</button>
           <a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" rel="noopener" style="color:#1B4332;font-weight:700;font-size:12px;">Google Maps</a>
         </div>
       </div>
@@ -2836,25 +2893,16 @@ function renderDashboardMap(list) {
   }, 80);
 }
 
-// ── TABEL PEMANTAUAN PEKERJAAN RPH (URUT KPH -> BKPH -> RPH -> PETAK) ───────
+// ── TABEL PEMANTAUAN PEKERJAAN (URUT KPH -> BKPH -> RPH -> PETAK) ───────────
 function renderRphProgressTable(list) {
-  const card = document.getElementById('rphProgressCard');
   const container = document.getElementById('rphProgressTableContainer');
-  if (!card || !container || !State.profil) return;
-
-  const role = normalizeUnitName(State.profil.role);
-  if (!['BKPH', 'KPH', 'DIVRE', 'ADMIN'].includes(role)) {
-    card.classList.add('hidden');
-    return;
-  }
-  card.classList.remove('hidden');
+  if (!container || !State.profil) return;
 
   if (list.length === 0) {
-    container.innerHTML = '<div class="helper-text">Belum ada data pekerjaan RPH pada lingkup wilayah ini.</div>';
+    container.innerHTML = '<div class="helper-text">Belum ada data pekerjaan pada lingkup wilayah ini.</div>';
     return;
   }
 
-  // Kelompokkan per KPH -> BKPH -> RPH -> Petak agar progres ketiga tahapan terpantau jelas
   const groupMap = {};
   list.forEach(r => {
     const key = `${r.kph}||${r.bkph}||${r.rph}||${r.petak}`;
@@ -2869,8 +2917,7 @@ function renderRphProgressTable(list) {
         jarak_tanam: r.jarak_tanam || '-',
         tahap1: null,
         tahap2: null,
-        tahap3: null,
-        latestLaporan: r
+        tahap3: null
       };
     }
 
@@ -2881,11 +2928,8 @@ function renderRphProgressTable(list) {
     if (r.tahapan === 'Pasang Acir') grp.tahap1 = r;
     else if (r.tahapan === 'Pembuatan Lubang') grp.tahap2 = r;
     else if (r.tahapan === 'Penanaman') grp.tahap3 = r;
-
-    grp.latestLaporan = r;
   });
 
-  // Urutkan hierarkis: KPH -> BKPH -> RPH -> Nomor Petak
   const rows = Object.values(groupMap).sort((a, b) =>
     a.kph.localeCompare(b.kph) ||
     a.bkph.localeCompare(b.bkph) ||
@@ -2974,6 +3018,7 @@ function resetFilters() {
 }
 function applyLocalFilters() {
   if (State.activeView === 'dashboard') renderDashboardView();
+  if (State.activeView === 'pemantauan') renderPemantauanView();
   if (State.activeView === 'riwayat') renderLaporanList();
 }
 
@@ -3113,6 +3158,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
   State.laporanServer[idx].catatan_verifikator = `[${State.profil.satker}] ${catatan}`.trim();
   closeDetailModal();
   if (State.activeView === 'dashboard') renderDashboardView();
+  if (State.activeView === 'pemantauan') renderPemantauanView();
   if (State.activeView === 'riwayat') renderLaporanList();
   showToast(`Status validasi diubah menjadi ${statusBaru}`, 'info');
 
@@ -3129,6 +3175,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
     if (!res || !res.sukses) {
       State.laporanServer[idx] = snapshot;
       if (State.activeView === 'dashboard') renderDashboardView();
+      if (State.activeView === 'pemantauan') renderPemantauanView();
       if (State.activeView === 'riwayat') renderLaporanList();
       showToast((res && res.pesan) || 'Validasi dibatalkan.', 'error');
       await refreshAllData(false);
@@ -3139,6 +3186,7 @@ async function submitVerifikasiOptimistic(idLaporan, statusBaru) {
   } catch (err) {
     State.laporanServer[idx] = snapshot;
     if (State.activeView === 'dashboard') renderDashboardView();
+    if (State.activeView === 'pemantauan') renderPemantauanView();
     if (State.activeView === 'riwayat') renderLaporanList();
     showToast('Gagal menyimpan validasi: ' + err.message, 'error');
   }
@@ -3163,23 +3211,53 @@ async function cetakPdfLaporan(idLaporan) {
 }
 
 // ============================================================================
-// 9. MANAJEMEN DATA MASTER (ADMINISTRATOR — TABEL & DROPDOWN HIERARKI)
+// 9. MANAJEMEN DATA MASTER (ADMINISTRATOR — TABEL, CASCADING & KONFIRMASI)
 // ============================================================================
 function getStrukturWilayahPermanen() {
-  const sumber = (State.adminCache.wilayah && State.adminCache.wilayah.length)
-    ? State.adminCache.wilayah
-    : State.masterWilayah;
+  const mapNorm = {};
 
-  const mapKph = {};
-  sumber.forEach(w => {
-    if (!w.kph) return;
-    if (!mapKph[w.kph]) mapKph[w.kph] = {};
-    if (w.bkph) {
-      if (!mapKph[w.kph][w.bkph]) mapKph[w.kph][w.bkph] = new Set();
-      if (w.rph) mapKph[w.kph][w.bkph].add(w.rph);
+  const tambahBaris = (kphRaw, bkphRaw, rphRaw) => {
+    const kph = String(kphRaw || '').trim();
+    const bkph = String(bkphRaw || '').trim();
+    const rph = String(rphRaw || '').trim();
+    if (!kph || kph.toUpperCase() === 'ALL') return;
+
+    const kKey = kph.toUpperCase();
+    if (!mapNorm[kKey]) mapNorm[kKey] = { label: kph, bkphMap: {} };
+
+    if (bkph && bkph.toUpperCase() !== 'ALL') {
+      const bKey = bkph.toUpperCase();
+      if (!mapNorm[kKey].bkphMap[bKey]) mapNorm[kKey].bkphMap[bKey] = { label: bkph, rphMap: {} };
+
+      if (rph && rph.toUpperCase() !== 'ALL') {
+        const rKey = rph.toUpperCase();
+        mapNorm[kKey].bkphMap[bKey].rphMap[rKey] = rph;
+      }
     }
+  };
+
+  (State.adminCache.wilayah || []).forEach(w => tambahBaris(w.kph, w.bkph, w.rph));
+  (State.masterWilayah || []).forEach(w => tambahBaris(w.kph, w.bkph, w.rph));
+  (State.adminCache.users || []).forEach(u => tambahBaris(u.kph, u.bkph, u.rph));
+
+  const hasil = {};
+  Object.keys(mapNorm).sort().forEach(kKey => {
+    const kObj = mapNorm[kKey];
+    hasil[kObj.label] = {};
+    Object.keys(kObj.bkphMap).sort().forEach(bKey => {
+      const bObj = kObj.bkphMap[bKey];
+      hasil[kObj.label][bObj.label] = Object.values(bObj.rphMap).sort();
+    });
   });
-  return mapKph;
+
+  return hasil;
+}
+
+function findMatchingKeyIgnoreCase(objMap, targetVal) {
+  if (!targetVal) return '';
+  const norm = String(targetVal).trim().toUpperCase();
+  const keys = Object.keys(objMap || {});
+  return keys.find(k => k.trim().toUpperCase() === norm) || '';
 }
 
 function onMasterWilayahSelectChange(level) {
@@ -3191,20 +3269,18 @@ function onMasterWilayahSelectChange(level) {
   if (!selKph || !selBkph || !selRph) return;
 
   const hierarki = getStrukturWilayahPermanen();
-  const kphVal = selKph.value;
+  const matchedKph = findMatchingKeyIgnoreCase(hierarki, selKph.value);
 
   if (level === 'kph') {
-    const bkphList = kphVal && hierarki[kphVal] ? Object.keys(hierarki[kphVal]) : [];
+    const bkphList = matchedKph ? Object.keys(hierarki[matchedKph]) : [];
     selBkph.innerHTML = '<option value="">-- Pilih BKPH --</option>' +
       bkphList.map(b => `<option value="${b}">${b}</option>`).join('');
     selRph.innerHTML = '<option value="">-- Pilih RPH --</option>';
   } else if (level === 'bkph') {
-    const bkphVal = selBkph.value;
-    const rphSet = (kphVal && bkphVal && hierarki[kphVal] && hierarki[kphVal][bkphVal])
-      ? Array.from(hierarki[kphVal][bkphVal])
-      : [];
+    const matchedBkph = matchedKph ? findMatchingKeyIgnoreCase(hierarki[matchedKph], selBkph.value) : '';
+    const rphList = (matchedKph && matchedBkph) ? hierarki[matchedKph][matchedBkph] : [];
     selRph.innerHTML = '<option value="">-- Pilih RPH --</option>' +
-      rphSet.map(r => `<option value="${r}">${r}</option>`).join('');
+      rphList.map(r => `<option value="${r}">${r}</option>`).join('');
   }
 }
 
@@ -3218,7 +3294,7 @@ function syncUserRoleWilayahFields(triggerSource, preset = {}) {
   const selRph = form.querySelector('select[name="rph"]');
   if (!selRole || !selKph || !selBkph || !selRph) return;
 
-  const role = selRole.value;
+  const role = normalizeUnitName(selRole.value);
   const hierarki = getStrukturWilayahPermanen();
   const kphList = Object.keys(hierarki);
 
@@ -3229,9 +3305,15 @@ function syncUserRoleWilayahFields(triggerSource, preset = {}) {
     return;
   }
 
-  const curKph = preset.kph !== undefined ? preset.kph : (triggerSource === 'role' ? '' : selKph.value);
-  selKph.innerHTML = '<option value="">-- Pilih KPH --</option>' +
-    kphList.map(k => `<option value="${k}" ${k === curKph ? 'selected' : ''}>${k}</option>`).join('');
+  const rawKph = preset.kph !== undefined ? preset.kph : (triggerSource === 'role' ? '' : selKph.value);
+  const matchedKph = findMatchingKeyIgnoreCase(hierarki, rawKph);
+
+  let kphOptions = '<option value="">-- Pilih KPH --</option>' +
+    kphList.map(k => `<option value="${k}" ${k === matchedKph ? 'selected' : ''}>${k}</option>`).join('');
+  if (rawKph && rawKph.toUpperCase() !== 'ALL' && !matchedKph) {
+    kphOptions += `<option value="${rawKph}" selected>${rawKph}</option>`;
+  }
+  selKph.innerHTML = kphOptions;
 
   if (role === 'KPH') {
     selBkph.innerHTML = '<option value="ALL">ALL</option>';
@@ -3239,24 +3321,37 @@ function syncUserRoleWilayahFields(triggerSource, preset = {}) {
     return;
   }
 
-  const chosenKph = selKph.value;
-  const bkphList = (chosenKph && hierarki[chosenKph]) ? Object.keys(hierarki[chosenKph]) : [];
-  const curBkph = preset.bkph !== undefined ? preset.bkph : ((triggerSource === 'role' || triggerSource === 'kph') ? '' : selBkph.value);
-  selBkph.innerHTML = '<option value="">-- Pilih BKPH --</option>' +
-    bkphList.map(b => `<option value="${b}" ${b === curBkph ? 'selected' : ''}>${b}</option>`).join('');
+  const activeKphKey = findMatchingKeyIgnoreCase(hierarki, selKph.value);
+  const bkphMap = activeKphKey ? hierarki[activeKphKey] : {};
+  const bkphList = Object.keys(bkphMap);
+
+  const rawBkph = preset.bkph !== undefined ? preset.bkph : ((triggerSource === 'role' || triggerSource === 'kph') ? '' : selBkph.value);
+  const matchedBkph = findMatchingKeyIgnoreCase(bkphMap, rawBkph);
+
+  let bkphOptions = '<option value="">-- Pilih BKPH --</option>' +
+    bkphList.map(b => `<option value="${b}" ${b === matchedBkph ? 'selected' : ''}>${b}</option>`).join('');
+  if (rawBkph && rawBkph.toUpperCase() !== 'ALL' && !matchedBkph) {
+    bkphOptions += `<option value="${rawBkph}" selected>${rawBkph}</option>`;
+  }
+  selBkph.innerHTML = bkphOptions;
 
   if (role === 'BKPH') {
     selRph.innerHTML = '<option value="ALL">ALL</option>';
     return;
   }
 
-  const chosenBkph = selBkph.value;
-  const rphList = (chosenKph && chosenBkph && hierarki[chosenKph] && hierarki[chosenKph][chosenBkph])
-    ? Array.from(hierarki[chosenKph][chosenBkph])
-    : [];
-  const curRph = preset.rph !== undefined ? preset.rph : ((triggerSource !== 'init') ? '' : selRph.value);
-  selRph.innerHTML = '<option value="">-- Pilih RPH --</option>' +
-    rphList.map(r => `<option value="${r}" ${r === curRph ? 'selected' : ''}>${r}</option>`).join('');
+  const activeBkphKey = findMatchingKeyIgnoreCase(bkphMap, selBkph.value);
+  const rphList = activeBkphKey ? bkphMap[activeBkphKey] : [];
+
+  const rawRph = preset.rph !== undefined ? preset.rph : ((triggerSource !== 'init') ? '' : selRph.value);
+  const matchedRph = rphList.find(r => r.trim().toUpperCase() === String(rawRph || '').trim().toUpperCase()) || '';
+
+  let rphOptions = '<option value="">-- Pilih RPH --</option>' +
+    rphList.map(r => `<option value="${r}" ${r === matchedRph ? 'selected' : ''}>${r}</option>`).join('');
+  if (rawRph && rawRph.toUpperCase() !== 'ALL' && !matchedRph) {
+    rphOptions += `<option value="${rawRph}" selected>${rawRph}</option>`;
+  }
+  selRph.innerHTML = rphOptions;
 }
 
 function switchMasterTab(tipe) {
@@ -3286,6 +3381,13 @@ async function loadAdminMasterTab(tipe) {
       return;
     }
     State.adminCache[tipe] = res.data || [];
+
+    if (tipe === 'users' && State.adminCache.wilayah.length === 0 && navigator.onLine) {
+      callBackend('getAdminData', { tipe: 'wilayah' }).then(resWil => {
+        if (resWil && resWil.sukses) State.adminCache.wilayah = resWil.data || [];
+      }).catch(() => {});
+    }
+
     renderMasterTable(tipe);
   } catch (err) {
     container.innerHTML = `<div class="helper-text">Gagal memuat: ${err.message}</div>`;
@@ -3401,13 +3503,22 @@ function renderMasterTable(tipe) {
   `;
 }
 
-function openMasterModal(editIdx = null) {
+async function openMasterModal(editIdx = null) {
   const tipe = State.activeMasterTab;
+
+  if ((tipe === 'users' || tipe === 'wilayah') && State.adminCache.wilayah.length === 0 && navigator.onLine) {
+    try {
+      const resWil = await callBackend('getAdminData', { tipe: 'wilayah' });
+      if (resWil && resWil.sukses) State.adminCache.wilayah = resWil.data || [];
+    } catch (e) {}
+  }
+
   const item = editIdx !== null ? State.adminCache[tipe][editIdx] : {};
   const form = document.getElementById('formMasterCrud');
 
   if (tipe === 'users') {
     const defaultRole = item.role || 'RPH';
+    document.getElementById('masterModalTitle').textContent = editIdx !== null ? 'Ubah Akun Satker' : 'Tambah Akun Satker';
     form.innerHTML = `
       <input type="hidden" name="user_id" value="${item.user_id || ''}">
       <div class="form-group"><label class="form-label">Username Satker</label><input name="username" class="form-input" value="${item.username || ''}" required></div>
@@ -3440,15 +3551,15 @@ function openMasterModal(editIdx = null) {
       rph: item.rph || ''
     });
   } else if (tipe === 'wilayah') {
+    document.getElementById('masterModalTitle').textContent = editIdx !== null ? 'Ubah Wilayah Petak' : 'Tambah Wilayah Petak';
     const hierarki = getStrukturWilayahPermanen();
     const kphList = Object.keys(hierarki);
-    const selKph = item.kph || '';
-    const bkphList = selKph && hierarki[selKph] ? Object.keys(hierarki[selKph]) : [];
-    const selBkph = item.bkph || '';
-    const rphList = (selKph && selBkph && hierarki[selKph] && hierarki[selKph][selBkph])
-      ? Array.from(hierarki[selKph][selBkph])
-      : [];
-    const selRph = item.rph || '';
+    const matchedKph = findMatchingKeyIgnoreCase(hierarki, item.kph || '');
+    const bkphMap = matchedKph ? hierarki[matchedKph] : {};
+    const bkphList = Object.keys(bkphMap);
+    const matchedBkph = findMatchingKeyIgnoreCase(bkphMap, item.bkph || '');
+    const rphList = matchedBkph ? bkphMap[matchedBkph] : [];
+    const matchedRph = rphList.find(r => r.trim().toUpperCase() === String(item.rph || '').trim().toUpperCase()) || '';
 
     form.innerHTML = `
       <input type="hidden" name="id_wilayah" value="${item.id_wilayah || ''}">
@@ -3457,21 +3568,21 @@ function openMasterModal(editIdx = null) {
           <label class="form-label">KPH</label>
           <select name="kph" class="form-input" onchange="onMasterWilayahSelectChange('kph')" required>
             <option value="">-- Pilih KPH --</option>
-            ${kphList.map(k => `<option value="${k}" ${k === selKph ? 'selected' : ''}>${k}</option>`).join('')}
+            ${kphList.map(k => `<option value="${k}" ${k === matchedKph ? 'selected' : ''}>${k}</option>`).join('')}
           </select>
         </div>
         <div class="form-group">
           <label class="form-label">BKPH</label>
           <select name="bkph" class="form-input" onchange="onMasterWilayahSelectChange('bkph')" required>
             <option value="">-- Pilih BKPH --</option>
-            ${bkphList.map(b => `<option value="${b}" ${b === selBkph ? 'selected' : ''}>${b}</option>`).join('')}
+            ${bkphList.map(b => `<option value="${b}" ${b === matchedBkph ? 'selected' : ''}>${b}</option>`).join('')}
           </select>
         </div>
         <div class="form-group">
           <label class="form-label">RPH</label>
           <select name="rph" class="form-input" required>
             <option value="">-- Pilih RPH --</option>
-            ${rphList.map(r => `<option value="${r}" ${r === selRph ? 'selected' : ''}>${r}</option>`).join('')}
+            ${rphList.map(r => `<option value="${r}" ${r === matchedRph ? 'selected' : ''}>${r}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -3483,6 +3594,7 @@ function openMasterModal(editIdx = null) {
       <button type="submit" class="btn-primary btn-full">Simpan Wilayah Petak</button>
     `;
   } else {
+    document.getElementById('masterModalTitle').textContent = editIdx !== null ? 'Ubah Master Tanaman' : 'Tambah Master Tanaman';
     form.innerHTML = `
       <input type="hidden" name="id_tanaman" value="${item.id_tanaman || ''}">
       <div class="form-group"><label class="form-label">Nama Tanaman</label><input name="nama_tanaman" class="form-input" value="${item.nama_tanaman || ''}" required></div>
@@ -3518,15 +3630,56 @@ async function handleSaveMaster(e) {
   }
 }
 
-async function deleteMasterItem(idx) {
+// ── KONFIRMASI POP-UP SEBELUM HAPUS DATA / HAPUS AKUN ────────────────────────
+function deleteMasterItem(idx) {
   const tipe = State.activeMasterTab;
   const item = State.adminCache[tipe][idx];
-  const res = await callBackend('saveMasterBatch', { tipe, aksiItem: 'delete', item });
-  if (res && res.sukses) {
-    showToast('Data dihapus.', 'info');
-    loadAdminMasterTab(tipe);
-  } else {
-    showToast((res && res.pesan) || 'Gagal menghapus data.', 'error');
+  if (!item) return;
+
+  State.pendingDelete = { tipe, item };
+
+  let judul = 'Konfirmasi Hapus Data';
+  let keterangan = 'Apakah Anda yakin ingin menghapus data ini?';
+
+  if (tipe === 'users') {
+    judul = 'Konfirmasi Hapus Akun';
+    keterangan = `Jadi hapus akun Satker <strong>${item.username || '-'}</strong> (Peran: ${item.role || '-'})? Akun yang dihapus tidak dapat digunakan untuk login lagi.`;
+  } else if (tipe === 'wilayah') {
+    judul = 'Konfirmasi Hapus Wilayah Petak';
+    keterangan = `Jadi hapus data wilayah <strong>${item.kph || '-'} / ${item.bkph || '-'} / ${item.rph || '-'}</strong> — Petak <strong>${item.nomor_petak || '-'}</strong> (${item.kode_petak || '-'})?`;
+  } else if (tipe === 'tanaman') {
+    judul = 'Konfirmasi Hapus Data Tanaman';
+    keterangan = `Jadi hapus data master tanaman <strong>${item.nama_tanaman || '-'}</strong> (${item.jenis_tanaman || '-'})?`;
+  }
+
+  document.getElementById('confirmDeleteTitle').textContent = judul;
+  document.getElementById('confirmDeleteMessage').innerHTML = keterangan;
+  document.getElementById('confirmDeleteBackdrop').classList.remove('hidden');
+  document.getElementById('confirmDeleteModal').classList.remove('hidden');
+}
+
+function closeConfirmDeleteModal() {
+  State.pendingDelete = null;
+  document.getElementById('confirmDeleteBackdrop').classList.add('hidden');
+  document.getElementById('confirmDeleteModal').classList.add('hidden');
+}
+
+async function executeConfirmedDelete() {
+  if (!State.pendingDelete) return;
+  const { tipe, item } = State.pendingDelete;
+  closeConfirmDeleteModal();
+
+  showToast('Menghapus data...', 'info');
+  try {
+    const res = await callBackend('saveMasterBatch', { tipe, aksiItem: 'delete', item });
+    if (res && res.sukses) {
+      showToast('Data berhasil dihapus.', 'info');
+      loadAdminMasterTab(tipe);
+    } else {
+      showToast((res && res.pesan) || 'Gagal menghapus data.', 'error');
+    }
+  } catch (err) {
+    showToast('Gagal menghapus data: ' + err.message, 'error');
   }
 }
 
